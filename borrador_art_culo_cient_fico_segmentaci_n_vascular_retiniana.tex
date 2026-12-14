@@ -35,86 +35,207 @@
 
 \maketitle
 
-\bloque{\textbf{Nota de guía (Título):} El título propuesto contiene exactamente 8 palabras, cumpliendo la recomendación de la guía del curso. Pueden ajustarlo al finalizar si los resultados sugieren enfatizar la validación \textit{cross-dataset} o el enfoque híbrido.}
-
 \begin{abstract}
-La segmentación automatizada de vasos sanguíneos en imágenes de fondo de ojo constituye un paso fundamental para el diagnóstico temprano de patologías como la retinopatía diabética y el glaucoma. Aunque las redes neuronales convolucionales (CNN) dominan el estado del arte, persisten interrogantes sobre su relación costo-beneficio frente a técnicas clásicas de Procesamiento Digital de Imágenes (PDI), el impacto real del preprocesamiento tradicional en arquitecturas ligeras y su capacidad de generalización ante otros equipos médicos. En este estudio se presenta una evaluación comparativa controlada entre tres enfoques implementados en Python: (A) un \textit{pipeline} clásico basado en extracción del canal verde, ecualización adaptativa CLAHE, morfología \textit{Top-Hat} y umbralización comparativa (Otsu frente a Máxima Entropía); (B) una arquitectura Mini-U-Net entrenada sobre parches de imágenes crudas; y (C) un enfoque híbrido que alimenta la misma Mini-U-Net con imágenes preprocesadas mediante canal verde y CLAHE. Los modelos se desarrollaron sobre el conjunto DRIVE aplicando una partición estricta a nivel de imagen para evitar fuga de datos, y se evaluaron además de forma externa (\textit{zero-shot}) en el conjunto STARE. Los resultados preliminares indican que \pendiente{[completar con el hallazgo principal: ej. el enfoque híbrido alcanzó un coeficiente Dice de XX,XX\% y Jaccard de XX,XX\% en DRIVE, superando en X,X puntos al método clásico]}, mientras que el \textit{pipeline} clásico mantuvo un tiempo de inferencia en CPU de \pendiente{[XX ms frente a XX ms de la Mini-U-Net]}. Se discute el equilibrio entre precisión en capilares finos, costo computacional y generalización clínica.
+La segmentación automatizada de vasos sanguíneos en imágenes de 
+fondo de ojo constituye un paso fundamental para el diagnóstico 
+temprano de patologías como la retinopatía diabética y el glaucoma. 
+Aunque las redes neuronales convolucionales (CNN) dominan el estado 
+del arte, persisten interrogantes sobre su relación costo-beneficio 
+frente a técnicas clásicas de Procesamiento Digital de Imágenes (PDI), 
+el impacto real del preprocesamiento tradicional en arquitecturas ligeras 
+y su capacidad de generalización ante otros equipos médicos. En este estudio 
+se presenta una evaluación comparativa controlada entre tres enfoques 
+implementados en Python: (A) un \textit{pipeline} clásico basado en 
+extracción del canal verde, ecualización adaptativa CLAHE, morfología 
+\textit{Top-Hat} y umbralización comparativa (Otsu frente a Máxima 
+Entropía); (B) una arquitectura Mini-U-Net entrenada sobre parches 
+de imágenes crudas; y (C) un enfoque híbrido que alimenta la misma 
+Mini-U-Net con imágenes preprocesadas mediante canal verde y CLAHE. 
+Los modelos se desarrollaron sobre el conjunto DRIVE aplicando una 
+partición estricta a nivel de imagen para evitar fuga de datos, y se 
+evaluaron además de forma externa (\textit{zero-shot}) en el conjunto 
+STARE. Los resultados preliminares indican que \pendiente{[completar 
+con el hallazgo principal: ej. el enfoque híbrido alcanzó un coeficiente 
+Dice de XX,XX\% y Jaccard de XX,XX\% en DRIVE, superando en X,X puntos 
+al método clásico]}, mientras que el \textit{pipeline} clásico mantuvo 
+un tiempo de inferencia en CPU de \pendiente{[XX ms frente a XX ms de 
+la Mini-U-Net]}. Se discute el equilibrio entre precisión en capilares 
+finos, costo computacional y generalización clínica.
 
 \medskip
-\noindent\textbf{Palabras clave:} Segmentación vascular retiniana, Procesamiento Digital de Imágenes, CLAHE, Morfología Top-Hat, Mini-U-Net, Dataset DRIVE, Validación cross-dataset, Costo computacional.
+\noindent\textbf{Palabras clave:} Segmentación vascular retiniana, 
+Procesamiento Digital de Imágenes, CLAHE, Morfología Top-Hat, 
+Mini-U-Net, Dataset DRIVE, Validación cross-dataset, Costo computacional.
 \end{abstract}
-
-\bloque{\textbf{Nota de guía (Resumen y Palabras clave):} Verificar al final que el resumen se mantenga entre 200 y 300 palabras una vez reemplazados los valores numéricos. Se incluyeron exactamente 8 palabras clave según lo solicitado.}
 
 \section{Introducción}
 
 \subsection{Descripción del problema}
-El análisis morfológico del árbol vascular retiniano permite detectar alteraciones tempranas asociadas a enfermedades sistémicas y oculares de alta prevalencia, tales como la retinopatía diabética, la retinopatía hipertensiva y el glaucoma. En la práctica clínica habitual, la delimitación manual de arterias, venas y capilares sobre fotografías de fondo de ojo resulta un proceso lento, costoso y sujeto a variabilidad inter-observador. Además, las imágenes retinianas presentan desafíos inherentes al procesamiento digital: iluminación no uniforme, bajo contraste en capilares periféricos de un píxel de grosor y presencia de estructuras anatómicas (como el disco óptico) o lesiones patológicas (hemorragias y exudados) que inducen falsos positivos.
+La retina constituye la única región del cuerpo humano donde es posible 
+observar la microvasculatura viva de forma directa y no invasiva. El 
+análisis morfológico de esta red vascular permite identificar biomarcadores 
+clínicos clave ---como la relación arteriovenosa (AVR), la tortuosidad 
+vascular, los cruces arteriovenosos, la neovascularización y los 
+microaneurismas--- indispensables para el diagnóstico temprano de patologías 
+oculares que provocan ceguera irreversible (retinopatía diabética, glaucoma 
+y oclusiones vasculares) y para la evaluación del riesgo sistémico en 
+enfermedades cardiovasculares e hipertensión arterial.
+
+En la práctica clínica habitual, la delimitación manual de arterias, venas 
+y capilares sobre fotografías de fondo de ojo resulta un proceso lento, 
+subjetivo y dependiente de la experiencia del especialista, lo que limita 
+el tamizaje masivo en sistemas de salud con escasez de oftalmólogos. Asimismo, 
+la segmentación automatizada enfrenta desafíos inherentes al procesamiento 
+digital de imágenes: iluminación no uniforme, bajo contraste en los capilares 
+periféricos de un píxel de grosor ---donde aparecen los primeros signos de daño 
+diabético e hipertensivo--- y presencia de estructuras anatómicas (como el disco 
+óptico) o lesiones patológicas (hemorragias y exudados) que inducen falsos 
+positivos.
 
 \subsection{Estado del arte}
-Durante las últimas dos décadas, la segmentación vascular retiniana ha transitado desde enfoques clásicos de PDI hasta modelos de aprendizaje profundo. Los métodos clásicos se apoyan en la extracción del canal verde ---donde la hemoglobina presenta mayor contraste---, técnicas de realce local como CLAHE [1], operaciones morfológicas como la transformación \textit{Top-Hat} y métodos de umbralización automática como Otsu [2] o Máxima Entropía de Kapur [3]. Estos métodos son interpretables y requieren mínimo poder de cómputo, aunque suelen degradarse ante iluminación irregular y patologías.
+Durante las últimas dos décadas, la segmentación vascular retiniana ha transitado 
+desde enfoques clásicos de PDI hasta modelos de aprendizaje profundo. Los métodos 
+clásicos se apoyan en la extracción del canal verde ---donde la hemoglobina presenta 
+mayor contraste---, técnicas de realce local como CLAHE [1], operaciones morfológicas 
+como la transformación \textit{Top-Hat} y métodos de umbralización automática como 
+Otsu [2] o Máxima Entropía de Kapur [3]. Estos métodos son interpretables y requieren 
+mínimo poder de cómputo, aunque suelen degradarse ante iluminación irregular y 
+patologías.
 
-Por otro lado, la introducción de arquitecturas convolucionales codificador-decodificador con conexiones de salto, encabezadas por U-Net [4], ha elevado significativamente las métricas de segmentación sobre referentes públicos como DRIVE [5] y STARE [6]. Sin embargo, las revisiones recientes señalan brechas abiertas: la fragmentación de vasos finos, el elevado costo computacional de redes profundas que impide su despliegue en entornos sin GPU y la escasa validación externa entre distintos conjuntos de datos.
+Por otro lado, la introducción de arquitecturas convolucionales codificador-decodificador 
+con conexiones de salto, encabezadas por U-Net [4], ha elevado significativamente las 
+métricas de segmentación sobre referentes públicos como DRIVE [5] y STARE [6]. Sin embargo, 
+las revisiones recientes señalan brechas abiertas: la fragmentación de vasos finos, el 
+elevado costo computacional de redes profundas que impide su despliegue en entornos sin 
+GPU y la escasa validación externa entre distintos conjuntos de datos.
 
-\bloque{\textbf{Referencias a revisar y agregar aquí:} Incorporar 2 a 3 artículos recientes (2023--2025) sobre U-Net ligeras para segmentación retiniana y revisiones sistemáticas de \textit{Green Computing} en imágenes de fondo de ojo. Verificar que cada cita agregada aquí corresponda exactamente con su número en la Sección 7.}
+\bloque{\textbf{Referencias a revisar y agregar aquí:} Incorporar 2 a 3 artículos recientes 
+(2023--2025) sobre U-Net ligeras para segmentación retiniana y revisiones sistemáticas de 
+\textit{Green Computing} en imágenes de fondo de ojo. Verificar que cada cita agregada 
+aquí corresponda exactamente con su número en la Sección 7.}
 
 \subsection{Justificación}
-Gran parte de la literatura actual aplica preprocesamiento clásico (canal verde y CLAHE) antes de entrenar una CNN por convención, sin cuantificar mediante un estudio de ablación si dicho paso mejora efectivamente la segmentación o si amplifica el ruido de fondo. Asimismo, reportar únicamente exactitud (\textit{Accuracy}) resulta engañoso debido a que entre el 85\% y el 90\% de los píxeles de una retina corresponden al fondo. Por ello, se justifica realizar una evaluación rigurosa que contraste el desempeño real en métricas específicas de segmentación médica, el costo computacional en CPU y la generalización externa ante retinas patológicas.
+Disponer de una máscara vascular binaria precisa trasciende la mera visualización 
+de la fotografía de fondo de ojo: permite pasar de estimaciones visuales subjetivas 
+a mediciones cuantitativas reproducibles (calibre vascular, densidad y tortuosidad) 
+para monitorear la evolución del paciente, habilita sistemas de tamizaje automatizado 
+en zonas de bajos recursos y actúa como filtro previo para sustraer el árbol vascular 
+al detectar hemorragias o exudados.
+
+Sin embargo, gran parte de la literatura actual aplica preprocesamiento clásico 
+(canal verde y CLAHE) antes de entrenar una CNN por convención, sin cuantificar 
+mediante un estudio de ablación si dicho paso mejora efectivamente la segmentación 
+o si amplifica el ruido de fondo. Asimismo, reportar únicamente exactitud 
+(\textit{Accuracy}) resulta engañoso debido a que entre el 85\% y el 90\% de los 
+píxeles de una retina corresponden al fondo; un modelo que solo detecte las arterias 
+gruesas centrales tiene escasa utilidad clínica si omite los capilares periféricos. 
+Por ello, se justifica realizar una evaluación rigurosa que priorice la Sensibilidad 
+y el Coeficiente Dice sobre vasos finos, contraste el costo computacional en CPU y 
+mida la generalización externa ante retinas patológicas.
 
 \subsection{Objetivo}
-Evaluar comparativamente el desempeño de segmentación, el costo computacional y la capacidad de generalización \textit{cross-dataset} de un \textit{pipeline} clásico de PDI frente a una arquitectura Mini-U-Net (en versiones cruda e híbrida con preprocesamiento clásico) para la detección automatizada de vasos sanguíneos retinianos en el conjunto de datos DRIVE.
+Evaluar comparativamente el desempeño de segmentación, el costo computacional y 
+la capacidad de generalización \textit{cross-dataset} de un \textit{pipeline} clásico 
+de PDI frente a una arquitectura Mini-U-Net (en versiones cruda e híbrida con 
+preprocesamiento clásico) para la detección automatizada de vasos sanguíneos retinianos 
+en el conjunto de datos DRIVE.
 
 \section{Materiales}
 
 \subsection{Conjuntos de imágenes}
 \begin{itemize}
-  \item \textbf{Dataset DRIVE [5]:} Compuesto por 40 fotografías a color de fondo de ojo ($565 \times 584$ píxeles, formato RGB), divididas oficialmente en 20 imágenes de entrenamiento y 20 de prueba, cada una acompañada de su máscara binaria de referencia (\textit{Ground Truth}) anotada por especialistas y su máscara de campo de visión (FOV).
-  \item \textbf{Dataset STARE [6]:} \pendiente{[Confirmar si se usará completo: 20 imágenes de 700x605 píxeles]} utilizado exclusivamente como conjunto de evaluación externa (\textit{zero-shot}) para medir la generalización ante otra cámara y mayor proporción de casos patológicos.
+  \item \textbf{Dataset DRIVE [5]:} Compuesto por 40 fotografías a color de fondo de 
+  ojo ($565 \times 584$ píxeles, formato RGB), divididas oficialmente en 20 imágenes 
+  de entrenamiento y 20 de prueba, cada una acompañada de su máscara binaria de 
+  referencia (\textit{Ground Truth}) anotada por especialistas y su máscara de 
+  campo de visión (FOV).
+  \item \textbf{Dataset STARE [6]:} \pendiente{[Confirmar si se usará completo: 20 
+  imágenes de 700x605 píxeles]} utilizado exclusivamente como conjunto de evaluación 
+  externa (\textit{zero-shot}) para medir la generalización ante otra cámara y mayor 
+  proporción de casos patológicos.
 \end{itemize}
 
 \subsection{Lenguaje de programación y bibliotecas}
-Todo el desarrollo experimental se implementó en Python \pendiente{[especificar versión, ej. 3.10]} empleando las siguientes bibliotecas:
+Todo el desarrollo experimental se implementó en Python 3.14.10 
+empleando las siguientes bibliotecas:
 \begin{itemize}
-  \item \textbf{OpenCV} \pendiente{[versión]} y \textbf{scikit-image} \pendiente{[versión]} para el procesamiento clásico (CLAHE, morfología matemática y umbralización).
-  \item \textbf{PyTorch} \pendiente{[versión]} para la definición, entrenamiento e inferencia de la red Mini-U-Net.
-  \item \textbf{NumPy}, \textbf{Pandas} y \textbf{Matplotlib} para el cálculo de métricas, registro de datos y generación de figuras.
+  \item \textbf{OpenCV} 5.1.0.95 y \textbf{scikit-image} \pendiente{[versión]} para 
+  el procesamiento clásico (CLAHE, morfología matemática y umbralización).
+  \item \textbf{PyTorch} \pendiente{[versión]} para la definición, entrenamiento 
+  e inferencia de la red Mini-U-Net.
+  \item \textbf{NumPy}, 2.5.5 y \textbf{Matplotlib} para el cálculo de métricas, 
+  registro de datos y generación de figuras.
 \end{itemize}
 
 \subsection{Equipo y entorno computacional}
 \begin{itemize}
-  \item \textbf{Entorno de entrenamiento (GPU):} \pendiente{[Especificar hardware usado, ej. Google Colab / Kaggle con GPU NVIDIA Tesla T4 de 16 GB VRAM]}.
-  \item \textbf{Entorno de inferencia y perfilado (CPU):} \pendiente{[Especificar procesador y RAM de la computadora local donde se medirán los tiempos de los 3 brazos, ej. Intel Core i5 / Ryzen 5, 16 GB RAM]}.
+  \item \textbf{Entorno de entrenamiento (GPU):} \pendiente{[Especificar hardware usado, 
+  ej. Google Colab / Kaggle con GPU NVIDIA Tesla T4 de 16 GB VRAM]}.
+  \item \textbf{Entorno de inferencia y perfilado (CPU):} \pendiente{[Especificar 
+  procesador y RAM de la computadora local donde se medirán los tiempos de los 3 brazos, 
+  ej. Intel Core i5 / Ryzen 5, 16 GB RAM]}.
 \end{itemize}
 
 \section{Metodología}
 
-El diseño experimental se estructuró en tres brazos comparativos bajo un mismo protocolo de validación, garantizando reproducibilidad mediante la fijación de una semilla aleatoria global (\pendiente{[indicar semilla, ej. seed = 42]}).
+El diseño experimental se estructuró en tres brazos comparativos bajo un mismo protocolo 
+de validación, garantizando reproducibilidad mediante la fijación de una semilla aleatoria 
+global (\pendiente{[indicar semilla, ej. seed = 42]}).
 
 \subsection{Partición estricta de datos}
-Para prevenir la fuga de datos (\textit{data leakage}), la división de los datos se realizó estrictamente a nivel de imagen completa antes de extraer cualquier parche. De las 20 imágenes de entrenamiento de DRIVE, se destinaron 16 imágenes completas para entrenamiento y 4 imágenes completas para validación interna. Las 20 imágenes oficiales de prueba permanecieron bloqueadas hasta la fase final de evaluación.
+Para prevenir la fuga de datos (\textit{data leakage}), la división de los datos se 
+realizó estrictamente a nivel de imagen completa antes de extraer cualquier parche. 
+De las 20 imágenes de entrenamiento de DRIVE, se destinaron 16 imágenes completas para 
+entrenamiento y 4 imágenes completas para validación interna. Las 20 imágenes oficiales 
+de prueba permanecieron bloqueadas hasta la fase final de evaluación.
 
 \subsection{Brazo A: Pipeline clásico de PDI}
-Este brazo no requiere entrenamiento y se diseñó para evaluar el límite de técnicas matemáticas interpretables:
+Este brazo no requiere entrenamiento y se diseñó para evaluar el límite de técnicas 
+matemáticas interpretables:
 \begin{enumerate}
-  \item \textbf{Extracción del canal verde:} Se seleccionó el canal verde del espacio RGB por ofrecer la mayor relación señal-ruido entre la red vascular y el tejido retiniano.
-  \item \textbf{Ecualización adaptativa (CLAHE):} Se aplicó CLAHE con \pendiente{[indicar clipLimit y tileGridSize finales elegidos]} para mejorar el contraste local de capilares finos sin saturar regiones homogéneas.
-  \item \textbf{Filtrado espacial y transformación \textit{Top-Hat}:} Se aplicó \pendiente{[indicar filtro espacial usado, ej. filtro mediano o gaussiano]} seguido de una operación morfológica \textit{Top-Hat} con elemento estructurante \pendiente{[forma y tamaño]} para suprimir variaciones lentas de iluminación y aislar estructuras alargadas.
-  \item \textbf{Umbralización comparativa:} Se contrastaron los métodos de \textbf{Otsu} (minimización de varianza intraclase) y \textbf{Máxima Entropía} (maximización de entropía de Shannon) para generar la máscara binaria.
-  \item \textbf{Post-procesamiento morfológico:} Se aplicó \pendiente{[ej. apertura morfológica / eliminación de componentes conexos menores a N píxeles]} restringido a la máscara FOV para eliminar ruido aislado.
+  \item \textbf{Extracción del canal verde:} Se seleccionó el canal verde del espacio 
+  RGB por ofrecer la mayor relación señal-ruido entre la red vascular y el tejido retiniano.
+  \item \textbf{Ecualización adaptativa (CLAHE):} Se aplicó CLAHE con \pendiente{[indicar 
+  clipLimit y tileGridSize finales elegidos]} para mejorar el contraste local de capilares 
+  finos sin saturar regiones homogéneas.
+  \item \textbf{Filtrado espacial y transformación \textit{Top-Hat}:} Se aplicó 
+  \pendiente{[indicar filtro espacial usado, ej. filtro mediano o gaussiano]} seguido de 
+  una operación morfológica \textit{Top-Hat} con elemento estructurante \pendiente{[forma y tamaño]} 
+  para suprimir variaciones lentas de iluminación y aislar estructuras alargadas.
+  \item \textbf{Umbralización comparativa:} Se contrastaron los métodos de \textbf{Otsu} 
+  (minimización de varianza intraclase) y \textbf{Máxima Entropía} (maximización de entropía 
+  de Shannon) para generar la máscara binaria.
+  \item \textbf{Post-procesamiento morfológico:} Se aplicó \pendiente{[ej. apertura morfológica 
+  / eliminación de componentes conexos menores a N píxeles]} restringido a la máscara FOV para 
+  eliminar ruido aislado.
 \end{enumerate}
 
 \subsection{Brazos B y C: Mini-U-Net Base y Enfoque Híbrido}
-Dado el tamaño reducido de DRIVE, se adoptó una estrategia de entrenamiento basada en parches (\textit{patches}) de \pendiente{[indicar tamaño, ej. 64x64 píxeles]} extraídos únicamente de las 16 imágenes de entrenamiento, aplicando aumento de datos (\textit{data augmentation}) mediante rotaciones y volteos horizontales/verticales.
+Dado el tamaño reducido de DRIVE, se adoptó una estrategia de entrenamiento basada en parches 
+(\textit{patches}) de \pendiente{[indicar tamaño, ej. 64x64 píxeles]} extraídos únicamente de 
+las 16 imágenes de entrenamiento, aplicando aumento de datos (\textit{data augmentation}) 
+mediante rotaciones y volteos horizontales/verticales.
 
-Se diseñó una arquitectura \textbf{Mini-U-Net} de \pendiente{[indicar niveles, ej. 3 niveles de profundidad y filtros base de 16/32]} con un total de \pendiente{[indicar número exacto de parámetros, menor a 2M]}, manteniendo conexiones de salto para preservar los bordes de los capilares. Para contrarrestar el severo desbalance de clases (casi 90\% de píxeles de fondo), se utilizó una función de pérdida combinada de Entropía Cruzada Binaria y pérdida Dice ($\mathcal{L} = \mathcal{L}_{\text{BCE}} + \mathcal{L}_{\text{Dice}}$), optimizada con Adam (\pendiente{[tasa de aprendizaje, batch size y épocas]}).
+Se diseñó una arquitectura \textbf{Mini-U-Net} de \pendiente{[indicar niveles, ej. 3 niveles 
+de profundidad y filtros base de 16/32]} con un total de \pendiente{[indicar número 
+exacto de parámetros, menor a 2M]}, manteniendo conexiones de salto para preservar los 
+bordes de los capilares. Para contrarrestar el severo desbalance de clases (casi 90\% de 
+píxeles de fondo), se utilizó una función de pérdida combinada de Entropía Cruzada Binaria 
+y pérdida Dice ($\mathcal{L} = \mathcal{L}_{\text{BCE}} + \mathcal{L}_{\text{Dice}}$), 
+optimizada con Adam (\pendiente{[tasa de aprendizaje, batch size y épocas]}).
 
 \begin{itemize}
-  \item \textbf{Brazo B (Mini-U-Net Base):} Entrenada directamente con parches normalizados de la imagen original sin realce clásico.
-  \item \textbf{Brazo C (Enfoque Híbrido):} Entrenada con exactamente la misma arquitectura, semilla e hiperparámetros que el Brazo B, pero alimentada con parches previamente procesados mediante canal verde y CLAHE calibrado.
+  \item \textbf{Brazo B (Mini-U-Net Base):} Entrenada directamente con parches normalizados 
+  de la imagen original sin realce clásico.
+  \item \textbf{Brazo C (Enfoque Híbrido):} Entrenada con exactamente la misma arquitectura, 
+  semilla e hiperparámetros que el Brazo B, pero alimentada con parches previamente procesados 
+  mediante canal verde y CLAHE calibrado.
 \end{itemize}
 
 \subsection{Métricas de evaluación}
-Todas las máscaras predichas se compararon píxel a píxel contra el \textit{Ground Truth} dentro de la región FOV mediante el Coeficiente Dice, el Índice de Jaccard (IoU), la Sensibilidad (\textit{Recall}) y la Especificidad:
+Todas las máscaras predichas se compararon píxel a píxel contra el \textit{Ground Truth} 
+dentro de la región FOV mediante el Coeficiente Dice, el Índice de Jaccard (IoU), la 
+Sensibilidad (\textit{Recall}) y la Especificidad:
 \begin{equation}
   \text{Dice} = \frac{2 \cdot VP}{2 \cdot VP + FP + FN}, \qquad
   \text{Jaccard} = \frac{VP}{VP + FP + FN}
@@ -123,15 +244,21 @@ Todas las máscaras predichas se compararon píxel a píxel contra el \textit{Gr
   \text{Sensibilidad} = \frac{VP}{VP + FN}, \qquad
   \text{Especificidad} = \frac{VN}{VN + FP}
 \end{equation}
-Adicionalmente, se registró el tiempo promedio de inferencia por imagen ejecutado exclusivamente en CPU para evaluar la viabilidad de despliegue en equipos sin aceleración gráfica.
+Adicionalmente, se registró el tiempo promedio de inferencia por imagen ejecutado 
+exclusivamente en CPU para evaluar la viabilidad de despliegue en equipos sin 
+aceleración gráfica.
 
 \section{Resultados}
 
-\bloque{\textbf{Indicaciones para la Sección de Resultados:} Completar las Tablas 1 y 2 con las medias y desviaciones estándar obtenidas sobre la totalidad de las 20 imágenes de prueba de DRIVE y las imágenes de STARE. Reemplazar los bloques de figuras por las gráficas reales exportadas desde Python.}
+\bloque{\textbf{Indicaciones para la Sección de Resultados:} Completar las Tablas 1 y 2 
+con las medias y desviaciones estándar obtenidas sobre la totalidad de las 20 imágenes 
+de prueba de DRIVE y las imágenes de STARE. Reemplazar los bloques de figuras por las 
+gráficas reales exportadas desde Python.}
 
 \begin{table}[htbp]
   \centering
-  \caption{Comparativa cuantitativa de los tres brazos experimentales en el conjunto de prueba DRIVE ($n = 20$ imágenes).}
+  \caption{Comparativa cuantitativa de los tres brazos experimentales en el conjunto 
+  de prueba DRIVE ($n = 20$ imágenes).}
   \label{tab:resultados_drive}
   \begin{tabular}{lccccc}
     \toprule
@@ -145,13 +272,20 @@ Adicionalmente, se registró el tiempo promedio de inferencia por imagen ejecuta
   \end{tabular}
 \end{table}
 
-\bloque{\textbf{Espacio reservado para Figura 1:} Insertar aquí las curvas de entrenamiento y validación (función de pérdida y coeficiente Dice por época) comparando la velocidad de convergencia del Brazo B frente al Brazo C.}
+\bloque{\textbf{Espacio reservado para Figura 1:} Insertar aquí las curvas de entrenamiento 
+y validación (función de pérdida y coeficiente Dice por época) comparando la velocidad 
+de convergencia del Brazo B frente al Brazo C.}
 
-\bloque{\textbf{Espacio reservado para Figura 2:} Insertar aquí una cuadrícula cualitativa comparando para 2 o 3 retinas representativas: (a) Imagen original, (b) Ground Truth, (c) Mapa de error Brazo A, (d) Mapa de error Brazo B y (e) Mapa de error Brazo C, usando código de colores (verde = acierto, rojo = falso positivo, azul = vaso omitido).}
+\bloque{\textbf{Espacio reservado para Figura 2:} Insertar aquí una cuadrícula 
+cualitativa comparando para 2 o 3 retinas representativas: (a) Imagen original, 
+(b) Ground Truth, (c) Mapa de error Brazo A, (d) Mapa de error Brazo B y (e) 
+Mapa de error Brazo C, usando código de colores (verde = acierto, rojo = 
+falso positivo, azul = vaso omitido).}
 
 \begin{table}[htbp]
   \centering
-  \caption{Evaluación de generalización externa (\textit{zero-shot}) sobre el conjunto de datos STARE sin reentrenamiento.}
+  \caption{Evaluación de generalización externa (\textit{zero-shot}) sobre el conjunto 
+  de datos STARE sin reentrenamiento.}
   \label{tab:resultados_stare}
   \begin{tabular}{lcccc}
     \toprule
@@ -180,7 +314,11 @@ Adicionalmente, se registró el tiempo promedio de inferencia por imagen ejecuta
 \pendiente{[Redactar 2 a 3 párrafos cerrando cómo se cumplió el objetivo general, respaldado por las cifras exactas de las Tablas 1 y 2. Indicar claramente cuál de los tres brazos ofrece el mejor equilibrio según el escenario de uso (precisión diagnóstica vs. bajos recursos).]}
 
 \subsection{Perspectivas}
-Como trabajo futuro, se propone explorar funciones de pérdida sensibles a la conectividad topológica (como \textit{clDice}) para reducir la fragmentación en capilares periféricos, incorporar mecanismos de atención ligera en la Mini-U-Net y validar el modelo mediante técnicas de adaptación de dominio no supervisada sobre conjuntos de datos clínicos con alta carga patológica.
+Como trabajo futuro, se propone explorar funciones de pérdida sensibles a la conectividad 
+topológica (como \textit{clDice}) para reducir la fragmentación en capilares periféricos, 
+incorporar mecanismos de atención ligera en la Mini-U-Net y validar el modelo mediante 
+técnicas de adaptación de dominio no supervisada sobre conjuntos de datos clínicos con 
+alta carga patológica.
 
 \section{Referencias bibliográficas}
 
