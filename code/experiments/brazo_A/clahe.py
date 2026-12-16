@@ -2,11 +2,13 @@
 import cv2
 from pathlib import Path
 
-DRIVE_PATH = '../../dataset/DRIVE_INVERT/'
-STARE_PATH = '../../dataset/STARE_INVERT/'
+CODE_PATH = Path(__file__).resolve().parents[2]
 
-OUTPUT_DRIVE = '../../dataset/DRIVE_CLAHE/'
-OUTPUT_STARE = '../../dataset/STARE_CLAHE/'
+DRIVE_PATH = CODE_PATH / 'dataset' / 'DRIVE_INVERT'
+STARE_PATH = CODE_PATH / 'dataset' / 'STARE_INVERT'
+
+OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_CLAHE'
+OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_CLAHE'
 
 def apply_clahe(input_dir: str, output_dir: str) -> None:
     in_path = Path(input_dir)

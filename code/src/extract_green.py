@@ -1,11 +1,13 @@
 import cv2
 from pathlib import Path
 
-DRIVE_PATH = '../dataset/DRIVE/DRIVE/'
-STARE_PATH = '../dataset/STARE/'
+CODE_PATH = Path(__file__).resolve().parents[1]
 
-OUTPUT_DRIVE = '../dataset/DRIVE_GREEN'
-OUTPUT_STARE = '../dataset/STARE_GREEN'
+DRIVE_PATH = CODE_PATH / 'dataset' / 'DRIVE'
+STARE_PATH = CODE_PATH / 'dataset' / 'STARE'
+
+OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_GREEN'
+OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_GREEN'
 
 # formatos validos
 VALID_EXTS = {'.tif', '.tiff', '.ppm', '.png', '.jpg', '.jpeg'}
