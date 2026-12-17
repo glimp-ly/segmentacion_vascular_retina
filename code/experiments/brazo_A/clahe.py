@@ -7,8 +7,8 @@ CODE_PATH = Path(__file__).resolve().parents[2]
 DRIVE_PATH = CODE_PATH / 'dataset' / 'DRIVE_INVERT'
 STARE_PATH = CODE_PATH / 'dataset' / 'STARE_INVERT'
 
-OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_CLAHE_2'
-OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_CLAHE_2'
+OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_CLAHE'
+OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_CLAHE'
 
 def apply_clahe(input_dir: str, output_dir: str) -> None:
     in_path = Path(input_dir)
