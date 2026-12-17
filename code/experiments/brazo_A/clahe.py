@@ -7,14 +7,14 @@ CODE_PATH = Path(__file__).resolve().parents[2]
 DRIVE_PATH = CODE_PATH / 'dataset' / 'DRIVE_INVERT'
 STARE_PATH = CODE_PATH / 'dataset' / 'STARE_INVERT'
 
-OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_CLAHE'
-OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_CLAHE'
+OUTPUT_DRIVE = CODE_PATH / 'dataset' / 'DRIVE_CLAHE_2'
+OUTPUT_STARE = CODE_PATH / 'dataset' / 'STARE_CLAHE_2'
 
 def apply_clahe(input_dir: str, output_dir: str) -> None:
     in_path = Path(input_dir)
     out_path = Path(output_dir)
 
-    clahe = cv2.createCLAHE(2.0, (8,8))
+    clahe = cv2.createCLAHE(6.0, (16,16))
 
     for img_path in in_path.rglob('*'):
 
