@@ -1,0 +1,673 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+\usetheme[progressbar=frametitle, numbering=fraction, block=fill]{metropolis}
+\usepackage[spanish, es-noshorthands, es-tabla]{babel}
+\usepackage{fontspec}
+\setsansfont{Noto Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=0.88]
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
+
+% paleta azul basica
+\definecolor{BlueDark}{HTML}{1B4F79}
+\definecolor{BlueMid}{HTML}{2E6DA4}
+\definecolor{BlueLight}{HTML}{5B8DB8}
+\definecolor{BlueSoft}{HTML}{EEF4FA}
+\definecolor{GrayMuted}{HTML}{555555}
+
+\setbeamercolor{normal text}{fg=BlueDark, bg=white}
+\setbeamercolor{frametitle}{bg=BlueDark, fg=white}
+\setbeamercolor{progress bar}{fg=BlueMid, bg=BlueSoft}
+\setbeamercolor{alerted text}{fg=BlueMid}
+\setbeamercolor{block title}{bg=BlueDark, fg=white}
+\setbeamercolor{block body}{bg=BlueSoft, fg=BlueDark}
+\setbeamercolor{block title example}{bg=BlueMid, fg=white}
+\setbeamercolor{block body example}{bg=BlueSoft, fg=BlueDark}
+\setbeamercolor{block title alerted}{bg=BlueLight, fg=white}
+\setbeamercolor{block body alerted}{bg=BlueSoft, fg=BlueDark}
+
+\setbeamerfont{title}{size=\LARGE, series=\bfseries}
+\setbeamerfont{subtitle}{size=\normalsize, series=\mdseries}
+
+\title{Segmentación vascular retiniana:\\PDI clásico frente a Mini-U-Net}
+\subtitle{Estudio comparativo controlado en 3 brazos, costo en CPU y generalización \textit{cross-dataset}}
+\author{%
+  \textbf{Jose Morales Mejía} $\cdot$ \textbf{Enzo Linares Barboza} $\cdot$ \textbf{Ruth Espinoza Quispe}\\[2pt]
+  \textbf{Carla Terrones Arrasco} $\cdot$ \textbf{Jhan Cueva Ventura} $\cdot$ \textbf{Richard Quiroz Quispe}%
+}
+\institute{Facultad de Ingeniería, Arquitectura y Urbanismo -- Ingeniería de Sistemas}
+\date{Diciembre de 2026}
+
+\begin{document}
+
+% -------------------------------------------------------------------------
+% 1. portada
+% -------------------------------------------------------------------------
+\begin{frame}[plain]
+  \vspace{1.2cm}
+  {\usebeamerfont{title}\color{BlueDark}\inserttitle\par}
+  \vspace{0.25cm}
+  {\color{BlueMid}\rule{3.2cm}{1.6pt}}\\[0.30cm]
+  {\usebeamerfont{subtitle}\color{GrayMuted}\insertsubtitle\par}
+  \vfill
+  {\small\color{BlueDark}\insertauthor\par}
+  \vspace{0.12cm}
+  {\scriptsize\color{GrayMuted}\insertinstitute \hfill \insertdate}
+  \vspace{0.12cm}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 2. hoja de ruta
+% -------------------------------------------------------------------------
+\begin{frame}{Contenido}
+  \begin{enumerate}
+    \setlength{\itemsep}{0.35cm}
+    \item Problema clínico, retos en PDI y diseño en 3 brazos
+    \item Datasets verificados (DRIVE y STARE), protocolo anti-fuga y métricas
+    \item Brazo A: pipeline clásico de PDI, calibración y límites
+    \item Brazos B y C: arquitectura Mini-U-Net, aumentos y convergencia
+    \item Evaluación ciega en \texttt{DRIVE/test} y costo computacional en CPU
+    \item Generalización \textit{zero-shot} en STARE, conclusiones y perspectivas
+  \end{enumerate}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 3. bloque 1 - problema clinico
+% -------------------------------------------------------------------------
+\begin{frame}{Problema clínico y desafíos visuales}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.50\textwidth}
+      \begin{block}{¿Por qué segmentar el árbol vascular?}
+        \begin{itemize}
+          \item Única ventana no invasiva a la microvasculatura viva.
+          \item Biomarcadores: relación AVR, tortuosidad, cruces y neovascularización.
+          \item Detección temprana: \textbf{retinopatía diabética, glaucoma e hipertensión}.
+          \item El trazado manual es lento, subjetivo y poco escalable.
+        \end{itemize}
+      \end{block}
+    \column{0.46\textwidth}
+      \begin{block}{3 retos técnicos en PDI}
+        \begin{itemize}
+          \item \textbf{Iluminación no uniforme} entre centro y periferia.
+          \item \textbf{Capilares de 1 px} con muy bajo contraste.
+          \item \textbf{Estructuras distractoras:} disco óptico, coroides y lesiones.
+        \end{itemize}
+      \end{block}
+      \vspace{0.18cm}
+      \begin{alertblock}{¿Por qué NO basta \textit{Accuracy}?}
+        \textbf{85--90\%} de la retina es fondo negro.\\
+        Predecir todo vacío logra $\sim$90\% de exactitud con utilidad clínica nula.
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 4. bloque 1 - preguntas y diseño en 3 brazos
+% -------------------------------------------------------------------------
+\begin{frame}{Preguntas de investigación y diseño en 3 brazos}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.31\textwidth}
+      \begin{block}{\textbf{P1.} Ganancia real}
+        ¿Cuánto supera una CNN ligera a filtros matemáticos clásicos?
+      \end{block}
+    \column{0.31\textwidth}
+      \begin{exampleblock}{\textbf{P2.} Ablación PDI}
+        ¿Aporta valor real aplicar CLAHE o \textit{Top-Hat} antes de la CNN?
+      \end{exampleblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{\textbf{P3.} Costo y dominio}
+        ¿Cuánta CPU cuesta y cómo generaliza a otra cámara sin reentrenar?
+      \end{alertblock}
+  \end{columns}
+  \vspace{0.12cm}
+  \begin{center}
+  \begin{tikzpicture}[scale=0.86, transform shape,
+    node distance=0.4cm and 0.65cm,
+    box/.style={rectangle, rounded corners=3pt, draw=BlueDark, thick, minimum height=0.8cm, align=center, font=\scriptsize, fill=BlueSoft},
+    arm/.style={rectangle, rounded corners=3pt, draw=BlueMid, thick, minimum width=3.55cm, minimum height=1.22cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=2.4mm]}, thick, color=BlueDark}
+  ]
+    \node[box, fill=BlueDark, text=white, minimum width=2.2cm] (in) {Retina RGB\\(\texttt{DRIVE})};
+
+    \node[arm, right=0.95cm of in, yshift=1.35cm, draw=BlueDark, fill=BlueSoft] (a) {
+      \textbf{Brazo A: PDI Clásico}\\
+      Verde + Pad + CLAHE\\
+      \textit{Top-Hat} + Otsu / Kapur\\
+      {\tiny\color{GrayMuted}Sin entrenamiento}
+    };
+    \node[arm, right=0.95cm of in, draw=BlueMid, fill=BlueSoft] (b) {
+      \textbf{Brazo B: Mini-U-Net Base}\\
+      Entrada: RGB crudo ($3$ ch)\\
+      Sin realce previo\\
+      {\tiny\color{GrayMuted}Entrenamiento 1 (semilla 42)}
+    };
+    \node[arm, right=0.95cm of in, yshift=-1.35cm, draw=BlueMid, fill=BlueSoft] (c) {
+      \textbf{Brazo C: Enfoque Híbrido}\\
+      Entrada: CLAHE o \textit{Top-Hat} ($1$ ch)\\
+      Misma red e hiperparámetros\\
+      {\tiny\color{GrayMuted}Entrenamiento 2 (semilla 42)}
+    };
+
+    \node[box, right=1.0cm of b, fill=BlueMid, text=white, draw=BlueMid, minimum width=2.7cm, minimum height=2.2cm] (ev) {
+      \textbf{Evaluación unificada}\\
+      dentro de FOV\\[3pt]
+      Dice $\cdot$ IoU $\cdot$ Sens $\cdot$ Spec\\
+      Latencia en CPU\\[3pt]
+      1) \texttt{DRIVE/test} ($n=20$)\\
+      2) \texttt{STARE} \textit{zero-shot} ($n=20$)
+    };
+
+    \draw[arr] (in.east) -- ++(0.35,0) |- (a.west);
+    \draw[arr] (in.east) -- (b.west);
+    \draw[arr] (in.east) -- ++(0.35,0) |- (c.west);
+    \draw[arr] (a.east) -- ++(0.35,0) |- ([yshift=0.55cm]ev.west);
+    \draw[arr] (b.east) -- (ev.west);
+    \draw[arr] (c.east) -- ++(0.35,0) |- ([yshift=-0.55cm]ev.west);
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 5. bloque 2 - datasets verificados
+% -------------------------------------------------------------------------
+\begin{frame}{Datasets base verificados: DRIVE y STARE}
+  \begin{table}
+    \centering
+    \scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{lll}
+      \toprule
+      \textbf{Característica} & \textbf{DRIVE} \tiny{[5]} & \textbf{STARE} \tiny{[6]} \\
+      \midrule
+      Rol en el estudio & Entrenamiento, validación y test ciego & Validación externa \textit{zero-shot} \\
+      Total de imágenes & 40 (20 train / 20 test) & 20 (subconjunto vascular oficial) \\
+      Resolución (RGB) & $565 \times 584$ px (\texttt{.tif}) & $700 \times 605$ px (\texttt{.ppm}) \\
+      Anotaciones manuales & \texttt{1st\_manual} (40) + \texttt{2nd\_manual} (20 test) & \texttt{labels-ah} (20) + \texttt{labels-vk} (20) \\
+      Máscara FOV & Oficial (\texttt{.gif}) & Estimada morfológicamente (100\% vasos) \\
+      Densidad vascular & 12,63\% en FOV (99,96\% contenida) & AH: 7,60\% $\cdot$ VK: 10,89\% \\
+      Inter-observador (Dice) & \textbf{0,7881} (\texttt{1st} vs. \texttt{2nd} en test) & \textbf{0,7401} (\texttt{ah} vs. \texttt{vk}) \\
+      Integridad SHA-256 & 100/100 coincidencias exactas & 20/20 coincidencias exactas \\
+      \bottomrule
+    \end{tabular}%
+    }
+  \end{table}
+  \vspace{0.08cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.48\textwidth}
+      \begin{block}{Descarga reproducible (\texttt{load\_dataset.py})}
+        \scriptsize Sin credenciales ni archivos faltantes. Clemson University (HTTP) para STARE y \textit{mirror} completo para DRIVE.
+      \end{block}
+    \column{0.48\textwidth}
+      \begin{alertblock}{Hallazgo de integridad en máscaras}
+        \scriptsize \texttt{test/2nd\_manual/*.gif} usa paleta \texttt{[3, 253]} en lugar de \texttt{[0, 255]}.
+        \textbf{Regla fija:} binarizar con \texttt{mask > 127}.
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 6. bloque 2 - control anti-fuga, entorno y metricas
+% -------------------------------------------------------------------------
+\begin{frame}{Control anti-fuga, entorno y métricas en FOV}
+  \begin{center}
+  \begin{tikzpicture}[scale=0.88, transform shape,
+    node distance=0.35cm,
+    blk/.style={rectangle, rounded corners=3pt, draw=BlueDark, thick, minimum height=0.78cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=BlueDark}
+  ]
+    \node[blk, fill=BlueSoft, minimum width=2.8cm] (dtr) {\textbf{\texttt{DRIVE/training}}\\20 imágenes completas};
+    \node[blk, fill=BlueMid, text=white, draw=BlueMid, right=0.75cm of dtr, yshift=0.45cm, minimum width=3.2cm] (tr16) {\textbf{\texttt{drive\_train\_16}} (16 imgs)\\Ajuste y parches CNN};
+    \node[blk, fill=BlueSoft, draw=BlueMid, right=0.75cm of dtr, yshift=-0.45cm, minimum width=3.2cm] (va4) {\textbf{\texttt{drive\_val\_4}} (4 imgs)\\IDs: 21, 24, 28, 29};
+    \node[blk, fill=BlueDark, text=white, right=0.95cm of tr16, minimum width=2.9cm] (dte) {\textbf{\texttt{DRIVE/test}} ($n=20$)\\Bloqueado hasta el final};
+    \node[blk, fill=BlueMid, text=white, draw=BlueMid, right=0.95cm of va4, minimum width=2.9cm] (st) {\textbf{\texttt{STARE}} ($n=20$)\\Bloqueado (\textit{zero-shot})};
+
+    \draw[arr] (dtr.east) -- ++(0.28,0) |- (tr16.west);
+    \draw[arr] (dtr.east) -- ++(0.28,0) |- (va4.west);
+    \draw[dashed, thick, BlueMid] ([xshift=0.48cm, yshift=0.45cm]tr16.east) -- ([xshift=0.48cm, yshift=-0.45cm]va4.east)
+      node[pos=0.5, fill=white, font=\tiny\bfseries, text=BlueMid, inner sep=1pt, rotate=90] {--unlock-blind-eval};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.10cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.48\textwidth}
+      \begin{block}{Métricas dentro del FOV oficial}
+        \scriptsize
+        \vspace{-0.2cm}
+        \begin{align*}
+          \text{Dice} &= \frac{2VP}{2VP + FP + FN} & \text{IoU} &= \frac{VP}{VP + FP + FN} \\[2pt]
+          \text{Sens} &= \frac{VP}{VP + FN} & \text{Espec} &= \frac{VN}{VN + FP}
+        \end{align*}
+        \vspace{-0.25cm}
+      \end{block}
+    \column{0.48\textwidth}
+      \begin{exampleblock}{Reproducibilidad y hardware}
+        \scriptsize
+        \begin{itemize}
+          \item Semilla global fija: \texttt{GLOBAL\_SEED = 42}.
+          \item GPU: \textbf{NVIDIA RTX 5070 Laptop} (8 GB).
+          \item CPU: \textbf{AMD Ryzen AI 7 350} (16 hilos).
+          \item Stack: PyTorch 2.11+cu128, OpenCV 5.1, NumPy.
+        \end{itemize}
+      \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 7. bloque 3 - brazo a pipeline
+% -------------------------------------------------------------------------
+\begin{frame}{Brazo A: pipeline clásico de PDI (sin entrenamiento)}
+  \begin{center}
+  \begin{tikzpicture}[scale=0.88, transform shape,
+    pstep/.style={rectangle, rounded corners=3pt, draw=BlueDark, thick, fill=BlueSoft, minimum width=2.2cm, minimum height=0.88cm, align=center, font=\scriptsize},
+    pstephl/.style={rectangle, rounded corners=3pt, draw=BlueMid, thick, fill=BlueSoft, minimum width=2.2cm, minimum height=0.88cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=BlueDark}
+  ]
+    % fila 1
+    \node[pstep] (s1) {\textbf{1. Canal verde}\\$G = I[:,:,1]$};
+    \node[pstep, right=0.5cm of s1] (s2) {\textbf{2. Inversión}\\$255 - G$};
+    \node[pstephl, right=0.5cm of s2] (s3) {\textbf{3. Padding FOV}\\20 iteraciones};
+    \node[pstep, right=0.5cm of s3] (s4) {\textbf{4. CLAHE}\\Contraste local};
+
+    % fila 2 (alineada derecha a izquierda debajo de s4..s1)
+    \node[pstep, below=0.55cm of s4] (s5) {\textbf{5. Gaussiano}\\$3\times 3$, $\sigma=0{,}6$};
+    \node[pstep, left=0.5cm of s5] (s6) {\textbf{6. White Top-Hat}\\Elíptico};
+    \node[pstephl, left=0.5cm of s6] (s7) {\textbf{7. Umbral en FOV}\\Otsu vs. Kapur};
+    \node[pstep, left=0.5cm of s7] (s8) {\textbf{8. Post-proc.}\\Comp. conexos};
+
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3) -- (s4);
+    \draw[arr] (s4.south) -- (s5.north);
+    \draw[arr] (s5) -- (s6);
+    \draw[arr] (s6) -- (s7);
+    \draw[arr] (s7) -- (s8);
+  \end{tikzpicture}
+  \end{center}
+  \vspace{0.10cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.31\textwidth}
+      \begin{block}{Pad FOV + Inversión}
+        \scriptsize Convierte vasos en crestas brillantes y extiende intensidades fuera del FOV para \textbf{eliminar halos}.
+      \end{block}
+    \column{0.31\textwidth}
+      \begin{exampleblock}{CLAHE + \textit{Top-Hat}}
+        \scriptsize Realza contraste local y sustrae iluminación lenta de fondo para aislar vasos finos.
+      \end{exampleblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{Umbral dentro del FOV}
+        \scriptsize \textbf{Otsu} minimiza varianza intraclase; \textbf{Kapur} maximiza entropía solo en \texttt{gray[fov]}.
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 8. bloque 3 - calibracion brazo a y fallos
+% -------------------------------------------------------------------------
+\begin{frame}{Brazo A: calibración en \texttt{DRIVE/training} y límites}
+  \begin{table}
+    \centering
+    \scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{llccccr}
+      \toprule
+      \textbf{Configuración} & \textbf{Parámetros clave} & \textbf{Dice (\texttt{all\_20})} & \textbf{Jaccard} & \textbf{Sens.} & \textbf{Espec.} & \textbf{CPU} \\
+      \midrule
+      \texttt{legacy\_otsu} & Sin pad, clip 6, tile 16, th 15 & 0,7111 $\pm$ 0,0750 & 0,5564 & 0,7143 & 0,9563 & 2,8 ms \\
+      \rowcolor{BlueSoft}
+      \textbf{\texttt{best\_otsu}} & Pad 20, clip 6, tile 16, th 9, area 40 & \textbf{0,7222 $\pm$ 0,0526} & \textbf{0,5676} & 0,6711 & \textbf{0,9737} & 16,1 ms \\
+      \midrule
+      \texttt{legacy\_kapur} & Sin pad, clip 6, tile 16, th 15 & 0,5444 $\pm$ 0,1554 & 0,3892 & 0,4129 & 0,9930 & 1,9 ms \\
+      \rowcolor{BlueSoft}
+      \textbf{\texttt{best\_kapur}} & Pad 20, clip 8, tile 16, th 19, erode 2 & \textbf{0,6123 $\pm$ 0,1283} & \textbf{0,4525} & 0,5009 & \textbf{0,9857} & 13,5 ms \\
+      \bottomrule
+    \end{tabular}%
+    }
+  \end{table}
+  {\tiny\color{GrayMuted}Búsqueda de \textbf{1024 configuraciones} ejecutada exclusivamente sobre \texttt{DRIVE/training} (sin tocar \texttt{DRIVE/test} ni \texttt{STARE}).}\\[0.14cm]
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.31\textwidth}
+      \begin{alertblock}{Coroides y patología}
+        \scriptsize \texttt{23\_training} (0,55) y \texttt{34\_training} (0,59): falsos positivos en fondos atigrados y atrofia peripapilar.
+      \end{alertblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{Capilares de 1--2 px}
+        \scriptsize \texttt{25\_training} (Sens. 0,58): el umbral global sacrifica vasos delgados y deja reflejo central.
+      \end{alertblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{Colapso de Kapur}
+        \scriptsize \texttt{21\_training} ($t=116$, Dice 0,33): la cola larga del \textit{Top-Hat} empuja el umbral muy alto.
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 9. bloque 4 - arquitectura mini-u-net
+% -------------------------------------------------------------------------
+\begin{frame}{Brazos B y C: arquitectura Mini-U-Net y entrenamiento}
+  \begin{columns}[c, totalwidth=\textwidth]
+    \column{0.60\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[scale=0.67, transform shape,
+        enc/.style={rectangle, rounded corners=2pt, draw=BlueDark, thick, fill=BlueSoft, minimum width=1.65cm, minimum height=0.68cm, align=center, font=\scriptsize},
+        dec/.style={rectangle, rounded corners=2pt, draw=BlueMid, thick, fill=BlueSoft, minimum width=1.65cm, minimum height=0.68cm, align=center, font=\scriptsize},
+        bot/.style={rectangle, rounded corners=2pt, draw=BlueMid, thick, fill=BlueSoft, minimum width=2.25cm, minimum height=0.72cm, align=center, font=\scriptsize},
+        arr/.style={-{Stealth[length=2mm]}, thick, color=BlueDark},
+        skip/.style={-{Stealth[length=2mm]}, dashed, thick, color=BlueMid}
+      ]
+        \node[enc] (e1) at (0, 0) {\textbf{Enc 1} (24)\\$64\times 64$};
+        \node[enc] (e2) at (1.15, -1.25) {\textbf{Enc 2} (48)\\$32\times 32$};
+        \node[enc] (e3) at (2.30, -2.50) {\textbf{Enc 3} (96)\\$16\times 16$};
+
+        \node[bot] (b) at (4.40, -3.75) {\textbf{Bottleneck} (192)\\Dropout2d 0,1 $\cdot$ $8\times 8$};
+
+        \node[dec] (d3) at (6.50, -2.50) {\textbf{Dec 3} (96)\\$16\times 16$};
+        \node[dec] (d2) at (7.65, -1.25) {\textbf{Dec 2} (48)\\$32\times 32$};
+        \node[dec] (d1) at (8.80, 0) {\textbf{Dec 1} (24)\\$64\times 64$};
+
+        \node[font=\scriptsize, above=0.35cm of e1] (inp) {\textbf{Entrada} ($C\times 64\times 64$)};
+        \node[font=\scriptsize, above=0.35cm of d1] (outp) {\textbf{Logits} ($1\times 64\times 64$)};
+
+        \draw[arr] (inp) -- (e1);
+        \draw[arr] (e1.south) |- (e2.west);
+        \draw[arr] (e2.south) |- (e3.west);
+        \draw[arr] (e3.south) |- (b.west);
+        \draw[arr] (b.east) -| (d3.south);
+        \draw[arr] (d3.east) -| (d2.south);
+        \draw[arr] (d2.east) -| (d1.south);
+        \draw[arr] (d1) -- (outp);
+
+        \draw[skip] (e1.east) -- node[above, font=\tiny]{skip} (d1.west);
+        \draw[skip] (e2.east) -- node[above, font=\tiny]{skip} (d2.west);
+        \draw[skip] (e3.east) -- node[above, font=\tiny]{skip} (d3.west);
+      \end{tikzpicture}
+      \end{center}
+      \begin{center}
+        \tiny\color{GrayMuted}Cada bloque \texttt{DoubleConv}: $(\text{Conv }3\times 3 \rightarrow \text{BatchNorm} \rightarrow \text{ReLU}) \times 2$
+      \end{center}
+    \column{0.38\textwidth}
+      \begin{block}{Parámetros ($< 2$ millones)}
+        \scriptsize
+        \begin{itemize}
+          \item Brazo B (RGB, $C=3$): \textbf{1.084.681}
+          \item Brazo C (PDI, $C=1$): \textbf{1.084.249}
+        \end{itemize}
+      \end{block}
+      \vspace{0.06cm}
+      \begin{exampleblock}{Protocolo idéntico (B y C)}
+        \scriptsize
+        \begin{itemize}
+          \item $\mathcal{L} = 0{,}5\,\text{BCE} + 0{,}5\,\text{Dice}$ en FOV.
+          \item \texttt{AdamW}: $\text{lr}=10^{-3}$, $\text{wd}=10^{-4}$.
+          \item \texttt{CosineAnnealingLR}, \textit{batch} 32, \textbf{40 épocas}.
+          \item AMP en RTX 5070 ($\sim$2,2 s/época).
+        \end{itemize}
+      \end{exampleblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 10. bloque 4 - parches, aumentos y entradas
+% -------------------------------------------------------------------------
+\begin{frame}{Estrategia de parches, aumentos y entradas B vs. C}
+  \begin{table}
+    \centering
+    \scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{llcl}
+      \toprule
+      \textbf{Modelo} & \textbf{Preprocesamiento de entrada} & \textbf{Canales} & \textbf{Salida objetivo} \\
+      \midrule
+      \textbf{Brazo B (\texttt{raw})} & Imagen RGB normalizada $[0,1]$ sin realce & 3 & \texttt{1st\_manual} en FOV \\
+      \textbf{Brazo C (\texttt{clahe})} & Verde + Pad FOV (20) + CLAHE (\texttt{clip=2,0}, $8\times 8$) & 1 & \texttt{1st\_manual} en FOV \\
+      \textbf{Brazo C (\texttt{tophat})} & Etapa \texttt{06\_tophat} de \texttt{best\_otsu} (\texttt{clip=6,0}, th $9\times 9$) & 1 & \texttt{1st\_manual} en FOV \\
+      \bottomrule
+    \end{tabular}%
+    }
+  \end{table}
+  \vspace{0.06cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.31\textwidth}
+      \begin{block}{Muestreo de parches}
+        \scriptsize
+        \begin{itemize}
+          \item Tamaño: \textbf{$64 \times 64$ px}.
+          \item 400 parches/img $\times$ 16 = \textbf{6.400/ép.}
+          \item 50\% vasos, 50\% FOV.
+        \end{itemize}
+      \end{block}
+    \column{0.31\textwidth}
+      \begin{exampleblock}{Aumentos geométricos}
+        \scriptsize
+        \begin{itemize}
+          \item Rotación $\pm 30^\circ$ ($p=0{,}7$) sin bordes negros.
+          \item Rotación $90^\circ/180^\circ/270^\circ$ ($p=0{,}75$).
+          \item Flips H/V ($p=0{,}5$), \texttt{INTER\_NEAREST}.
+        \end{itemize}
+      \end{exampleblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{Aumentos fotométricos}
+        \scriptsize
+        \begin{itemize}
+          \item Contraste $\mathbf{0{,}75\times\text{--}1{,}30\times}$ (media FOV).
+          \item Brillo $\pm 0{,}08$ ($p=0{,}8$).
+          \item Gamma $0{,}80\text{--}1{,}25$ ($p=0{,}5$).
+        \end{itemize}
+      \end{alertblock}
+  \end{columns}
+  \vspace{0.08cm}
+  {\tiny\color{GrayMuted}\textbf{Inferencia completa:} ventana deslizante ($64\times 64$, \textit{stride} 32, 306 parches/retina) con promedio de solapamiento y umbral 0,5.}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 11. bloque 4 - curvas de convergencia
+% -------------------------------------------------------------------------
+\begin{frame}{Curvas de aprendizaje y convergencia (\texttt{drive\_val\_4})}
+  \begin{center}
+    \includegraphics[width=0.96\linewidth, height=0.58\textheight, keepaspectratio]{figures/fig1_training_curves.png}
+  \end{center}
+  \vspace{0.08cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{Brazo B (RGB)}\\
+      Ép. 1: 0,7774 $\rightarrow$ Mejor: \textbf{0,8298} (ép. 34)
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\color{BlueMid}Brazo C (CLAHE)}\\
+      Ép. 1: \textbf{0,7967} $\rightarrow$ Mejor: \textbf{0,8304} (ép. 31)
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\color{BlueMid}Brazo C (Top-Hat)}\\
+      Ép. 1: 0,7891 $\rightarrow$ Mejor: \textbf{0,8250} (ép. 24)
+  \end{columns}
+  \vspace{0.08cm}
+  \begin{center}
+    \tiny\color{GrayMuted}Las tres arquitecturas superan holgadamente a \texttt{Brazo A best\_otsu} (0,7388) y no presentan sobreajuste en las 40 épocas.
+  \end{center}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 12. bloque 5 - drive test y green computing
+% -------------------------------------------------------------------------
+\begin{frame}{Evaluación ciega en \texttt{DRIVE/test} ($n=20$) y costo CPU}
+  \begin{table}
+    \centering
+    \scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{lccccc}
+      \toprule
+      \textbf{Método} & \textbf{Dice} & \textbf{Jaccard} & \textbf{Sensibilidad} & \textbf{Especificidad} & \textbf{Tiempo CPU (s)} \\
+      \midrule
+      Brazo A: PDI Clásico (Kapur) & 0,6144 $\pm$ 0,1819 & 0,4640 & 0,5076 & \textbf{0,9884} & \textbf{0,012} \\
+      Brazo A: PDI Clásico (Otsu) & 0,7468 $\pm$ 0,0258 & 0,5966 & 0,6804 & 0,9800 & 0,013 \\
+      Brazo B: Mini-U-Net Base (RGB) & 0,8243 $\pm$ 0,0168 & 0,7015 & 0,8204 & 0,9760 & 0,572 \\
+      \rowcolor{BlueSoft}
+      \textbf{Brazo C: Mini-U-Net (CLAHE)} & \textbf{0,8252 $\pm$ 0,0139} & \textbf{0,7026} & 0,8338 & 0,9734 & 0,565 \\
+      Brazo C: Mini-U-Net (Top-Hat) & 0,8191 $\pm$ 0,0130 & 0,6938 & \textbf{0,8350} & 0,9709 & 0,568 \\
+      \midrule
+      \textit{2.º Observador Humano (ref.)} & \textit{0,7881 $\pm$ 0,0200} & \textit{0,6508} & \textit{0,7760} & \textit{0,9725} & \textit{--} \\
+      \bottomrule
+    \end{tabular}%
+    }
+  \end{table}
+  \vspace{0.08cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.31\textwidth}
+      \begin{block}{Frente al PDI clásico}
+        \scriptsize \textbf{+7,84 pts} en Dice vs. Otsu y \textbf{+3,71 pts} sobre el 2.º observador humano.
+      \end{block}
+    \column{0.31\textwidth}
+      \begin{exampleblock}{Ablación B vs. C}
+        \scriptsize RGB (0,8243) y CLAHE (0,8252) casi empatan; CLAHE gana en \textbf{Sens. (+1,35 pts)}.
+      \end{exampleblock}
+    \column{0.31\textwidth}
+      \begin{alertblock}{\textit{Green Computing}}
+        \scriptsize Mini-U-Net es $\sim$\textbf{44$\times$ más lenta} en CPU (\textbf{0,070 s} / pt Dice). GPU: $\sim$50,5 ms.
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 13. bloque 5 - error maps drive test
+% -------------------------------------------------------------------------
+\begin{frame}{Análisis cualitativo en \texttt{DRIVE/test}}
+  \begin{center}
+    \includegraphics[width=\linewidth, height=0.64\textheight, keepaspectratio]{figures/fig2_error_maps_drive_test.png}
+  \end{center}
+  \vspace{0.06cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\texttt{19\_test} (mejor)}\\
+      Otsu 0,8289 $\rightarrow$ CLAHE \textbf{0,8562} (ramas continuas).
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\texttt{17\_test} (mediana)}\\
+      Otsu 0,7424 $\rightarrow$ CLAHE \textbf{0,8272} (menos ruido rojo).
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\texttt{13\_test} (difícil)}\\
+      Otsu 0,7194 $\rightarrow$ CLAHE \textbf{0,8239} (capilares finos).
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 14. bloque 6 - stare zero-shot
+% -------------------------------------------------------------------------
+\begin{frame}{Generalización \textit{cross-dataset} en \texttt{STARE} (\textit{zero-shot}, $n=20$)}
+  \begin{table}
+    \centering
+    \scriptsize
+    \resizebox{0.96\linewidth}{!}{%
+    \begin{tabular}{lcccc}
+      \toprule
+      \textbf{Método (sin reentrenar)} & \textbf{Dice (\texttt{ah})} & \textbf{Sens. (\texttt{ah})} & \textbf{Dice (\texttt{vk})} & \textbf{Sens. (\texttt{vk})} \\
+      \midrule
+      Brazo A: PDI Clásico (Otsu) & 0,6671 $\pm$ 0,0680 & 0,7026 & 0,6466 $\pm$ 0,0710 & 0,5843 \\
+      Brazo A: PDI Clásico (Kapur) & 0,6584 $\pm$ 0,0874 & 0,6475 & 0,6231 $\pm$ 0,0872 & 0,5227 \\
+      Brazo B: Mini-U-Net Base (RGB) & 0,7636 $\pm$ 0,0944 & 0,8244 & 0,7254 $\pm$ 0,1153 & 0,6660 \\
+      \rowcolor{BlueSoft}
+      \textbf{Brazo C: Mini-U-Net (CLAHE)} & \textbf{0,7939 $\pm$ 0,0369} & 0,8854 & \textbf{0,7813 $\pm$ 0,0726} & 0,7377 \\
+      \rowcolor{BlueSoft}
+      \textbf{Brazo C: Mini-U-Net (Top-Hat)} & 0,7830 $\pm$ \textbf{0,0248} & \textbf{0,8930} & 0,7793 $\pm$ \textbf{0,0612} & \textbf{0,7501} \\
+      \midrule
+      \textit{Inter-observador (\texttt{vk} vs. \texttt{ah}, ref.)} & \textit{0,7401 $\pm$ 0,0371} & \textit{0,8951} & \textit{--} & \textit{--} \\
+      \bottomrule
+    \end{tabular}%
+    }
+  \end{table}
+  \vspace{0.06cm}
+  \begin{alertblock}{Hallazgo central: el PDI clásico actúa como normalizador de dominio}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{CLAHE vs. RGB:} \textbf{+3,04 pts} en \texttt{labels-ah} y \textbf{+5,59 pts} en \texttt{labels-vk}; reduce la DE en \textbf{$>$60\%} (\texttt{ah}).
+      \item \textbf{Top-Hat:} menor dispersión de todo el estudio ($\pm$\textbf{0,0248} en \texttt{ah}) y máxima sensibilidad.
+      \item Ambos Brazos C superan el acuerdo inter-observador humano en STARE (\textbf{0,7401}).
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 15. bloque 6 - error maps stare
+% -------------------------------------------------------------------------
+\begin{frame}{Evidencia visual en \texttt{STARE} (\textit{labels-ah, zero-shot})}
+  \begin{center}
+    \includegraphics[width=\linewidth, height=0.64\textheight, keepaspectratio]{figures/fig3_error_maps_stare.png}
+  \end{center}
+  \vspace{0.06cm}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\texttt{im0255} (mejor)}\\
+      RGB (0,8566) y CLAHE (0,8526) conservan todo el árbol.
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\texttt{im0005} (hemorragia)}\\
+      Brazo A sufre ruido rojo (0,6856); CLAHE sube a \textbf{0,7962}.
+    \column{0.32\textwidth}
+      \centering\scriptsize\textbf{\color{BlueMid}\texttt{im0324} (cambio cromático)}\\
+      RGB colapsa (\textbf{0,4497}); Top-Hat logra \textbf{0,7247} (+27,5 pts).
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 16. bloque 6 - conclusiones y trabajo futuro
+% -------------------------------------------------------------------------
+\begin{frame}{Conclusiones, guía operativa y trabajo futuro}
+  \begin{columns}[T, totalwidth=\textwidth]
+    \column{0.52\textwidth}
+      \begin{block}{Conclusiones principales}
+        \scriptsize
+        \begin{enumerate}
+          \item \textbf{Brazo C (CLAHE)} logra el mejor balance: Dice \textbf{0,8252} (\texttt{DRIVE/test}) y \textbf{0,7939} (\texttt{STARE}).
+          \item \textbf{Valor real del PDI:} acelera la convergencia y \textbf{blinda la generalización} ante otra cámara y patologías.
+          \item \textbf{Compromiso CPU:} 0,013 s (Otsu) vs. 0,565 s (CLAHE, $\sim$44$\times$).
+        \end{enumerate}
+      \end{block}
+      \vspace{0.08cm}
+      \begin{exampleblock}{¿Qué enfoque elegir?}
+        \scriptsize
+        \textbf{Hardware mínimo:} Brazo A (Otsu) para prefiltrado.\\
+        \textbf{Uso clínico / telemedicina:} Brazo C (CLAHE).
+      \end{exampleblock}
+    \column{0.44\textwidth}
+      \begin{block}{Limitaciones}
+        \scriptsize
+        \begin{itemize}
+          \item Solo 16 imágenes de entrenamiento en DRIVE.
+          \item Variabilidad inter-observador (\texttt{ah} vs. \texttt{vk}).
+          \item Sin pérdida topológica explícita.
+        \end{itemize}
+      \end{block}
+      \vspace{0.08cm}
+      \begin{alertblock}{Perspectivas}
+        \scriptsize
+        \begin{itemize}
+          \item Pérdida conectiva (\textit{clDice}).
+          \item Atención ligera en Mini-U-Net.
+          \item Adaptación de dominio no supervisada.
+        \end{itemize}
+      \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+% 17. referencias y cierre
+% -------------------------------------------------------------------------
+\begin{frame}{Referencias clave y preguntas}
+  \tiny
+  \begin{enumerate}
+    \item Zuiderveld, K. \textit{Contrast Limited Adaptive Histogram Equalization}. Graphics Gems IV, pp. 474--485. 1994.
+    \item Otsu, N. \textit{A threshold selection method from gray-level histograms}. IEEE Trans. SMC, 9(1), 62--66. 1979.
+    \item Kapur, J. N., Sahoo, P. K., Wong, A. K. C. \textit{Gray-level picture thresholding using entropy}. CVGIP, 29(3), 273--285. 1985.
+    \item Ronneberger, O., Fischer, P., Brox, T. \textit{U-Net: Convolutional Networks for Biomedical Image Segmentation}. MICCAI, 234--241. 2015.
+    \item Staal, J., et al. \textit{Ridge-based vessel segmentation in color images of the retina} (DRIVE). IEEE Trans. Med. Imaging, 23(4), 501--509. 2004.
+    \item Hoover, A., Kouznetsova, V., Goldbaum, M. \textit{Locating blood vessels in retinal images} (STARE). IEEE Trans. Med. Imaging, 19(3), 203--210. 2000.
+    \item Liu, Z., et al. \textit{Deep learning for retinal vessel segmentation: a systematic review}. MBEC, 63(8), 2191--2208. 2025. \texttt{10.1007/s11517-025-03324-y}
+    \item Verma, P. K., Kaur, J. \textit{Systematic Review of Retinal Blood Vessels Segmentation}. J. Imaging Inform. Med., 37(4), 1783--1799. 2024. \texttt{10.1007/s10278-024-01010-3}
+    \item Ahmed, W., Liatsis, P. \textit{LHU-VT: Lightweight Hypercomplex U-Net}. Comput. Biol. Med., 185, 109470. 2025. \texttt{10.1016/j.compbiomed.2024.109470}
+    \item Hernández-Gutiérrez, F. D., et al. \textit{Lightweight U-Net and Reverse Attention}. Mathematics, 13(13), 2203. 2025. \texttt{10.3390/math13132203}
+    \item Bashir, S., et al. \textit{Impact of Preprocessing Techniques on Retinal Blood Vessel Segmentation}. IEEE SPMB. 2023. \texttt{10.1109/SPMB59478.2023.10372702}
+  \end{enumerate}
+  \vspace{0.25cm}
+\end{frame}
+
+\end{document}
