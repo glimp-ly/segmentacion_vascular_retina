@@ -8,6 +8,7 @@
 \setlist[itemize]{label=-}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{soul}
 \usepackage{hyperref}
@@ -48,19 +49,27 @@ se presenta una evaluación comparativa controlada entre tres enfoques
 implementados en Python: (A) un \textit{pipeline} clásico basado en 
 extracción del canal verde, ecualización adaptativa CLAHE, morfología 
 \textit{Top-Hat} y umbralización comparativa (Otsu frente a Máxima 
-Entropía); (B) una arquitectura Mini-U-Net entrenada sobre parches 
-de imágenes crudas; y (C) un enfoque híbrido que alimenta la misma 
-Mini-U-Net con imágenes preprocesadas mediante canal verde y CLAHE. 
+Entropía de Kapur); (B) una arquitectura Mini-U-Net entrenada sobre parches 
+de imágenes RGB crudas; y (C) un enfoque híbrido que alimenta la misma 
+Mini-U-Net con entradas preprocesadas mediante canal verde y CLAHE 
+(evaluando además la variante \textit{Top-Hat}). 
 Los modelos se desarrollaron sobre el conjunto DRIVE aplicando una 
 partición estricta a nivel de imagen para evitar fuga de datos, y se 
-evaluaron además de forma externa (\textit{zero-shot}) en el conjunto 
-STARE. Los resultados preliminares indican que \pendiente{[completar 
-con el hallazgo principal: ej. el enfoque híbrido alcanzó un coeficiente 
-Dice de XX,XX\% y Jaccard de XX,XX\% en DRIVE, superando en X,X puntos 
-al método clásico]}, mientras que el \textit{pipeline} clásico mantuvo 
-un tiempo de inferencia en CPU de \pendiente{[XX ms frente a XX ms de 
-la Mini-U-Net]}. Se discute el equilibrio entre precisión en capilares 
-finos, costo computacional y generalización clínica.
+evaluaron de forma ciega en \texttt{DRIVE/test} ($n=20$) y externa 
+(\textit{zero-shot}) en el conjunto STARE ($n=20$). Los resultados en 
+\texttt{DRIVE/test} muestran que el enfoque híbrido (\textbf{Brazo C, CLAHE}) 
+alcanzó un coeficiente Dice de \textbf{82,52\%} y un índice de Jaccard de 
+\textbf{70,26\%}, superando en \textbf{+7,84} puntos porcentuales al mejor 
+método clásico (Otsu: 74,68\%), mientras que el \textit{pipeline} clásico 
+mantuvo una latencia en CPU de \textbf{0,013 s} frente a \textbf{0,565 s} 
+de la Mini-U-Net ($\sim$44$\times$ más rápido). En evaluación externa 
+\textit{zero-shot} sobre STARE, el preprocesamiento clásico aportó una 
+ventaja decisiva de generalización: el Brazo C (CLAHE) logró un Dice de 
+\textbf{79,39\%} frente a \textbf{76,36\%} del modelo RGB crudo bajo 
+\texttt{labels-ah}, y \textbf{78,13\%} frente a \textbf{72,54\%} bajo 
+\texttt{labels-vk}, reduciendo drásticamente la varianza entre imágenes. 
+Se discute el equilibrio entre precisión en capilares finos, costo 
+computacional y robustez clínica.
 
 \medskip
 \noindent\textbf{Palabras clave:} Segmentación vascular retiniana, 
@@ -149,87 +158,127 @@ en el conjunto de datos DRIVE.
   de entrenamiento y 20 de prueba, cada una acompañada de su máscara binaria de 
   referencia (\textit{Ground Truth}) anotada por especialistas y su máscara de 
   campo de visión (FOV).
-  \item \textbf{Dataset STARE [6]:} \pendiente{[Confirmar si se usará completo: 20 
-  imágenes de 700x605 píxeles]} utilizado exclusivamente como conjunto de evaluación 
-  externa (\textit{zero-shot}) para medir la generalización ante otra cámara y mayor 
-  proporción de casos patológicos.
+  \item \textbf{Dataset STARE [6]:} Compuesto por 20 fotografías de fondo 
+  de ojo ($700 \times 605$ píxeles, formato PPM/RGB) acompañadas de dos 
+  conjuntos independientes de anotaciones manuales: \texttt{labels-ah} 
+  (Adam Hoover, densidad vascular media 7,60\%) y \texttt{labels-vk} 
+  (Valentina Kouznetsova, densidad vascular media 10,89\%). Se utilizó 
+  exclusivamente como conjunto de evaluación externa (\textit{zero-shot}) 
+  para medir la generalización ante otra cámara y mayor proporción de 
+  casos patológicos, sin reentrenamiento.
 \end{itemize}
 
 \subsection{Lenguaje de programación y bibliotecas}
-Todo el desarrollo experimental se implementó en Python 3.14.10 
+El desarrollo experimental se implementó en Python (versión 3.14.10 para 
+la preparación de datos y ajuste del Brazo A; versión 3.11.18 en el entorno 
+CUDA para entrenamiento, evaluación final y perfilado de los Brazos B y C) 
 empleando las siguientes bibliotecas:
 \begin{itemize}
-  \item \textbf{OpenCV} 5.1.0.95 y \textbf{scikit-image} \pendiente{[versión]} para 
-  el procesamiento clásico (CLAHE, morfología matemática y umbralización).
-  \item \textbf{PyTorch} \pendiente{[versión]} para la definición, entrenamiento 
-  e inferencia de la red Mini-U-Net.
-  \item \textbf{NumPy}, 2.5.5 y \textbf{Matplotlib} para el cálculo de métricas, 
-  registro de datos y generación de figuras.
+  \item \textbf{OpenCV} 5.1.0.95 y \textbf{SciPy} 1.17.1 para el 
+  procesamiento clásico (CLAHE, morfología matemática, filtrado y 
+  componentes conexos).
+  \item \textbf{PyTorch} 2.11.0+cu128 para la definición, entrenamiento 
+  con precisión mixta automática (AMP) e inferencia de la red Mini-U-Net.
+  \item \textbf{NumPy} (2.5.5 / 2.4.6) y \textbf{Matplotlib} 3.11.2 para 
+  el cálculo matricial de métricas, registro de experimentos y generación 
+  de figuras.
 \end{itemize}
 
 \subsection{Equipo y entorno computacional}
 \begin{itemize}
-  \item \textbf{Entorno de entrenamiento (GPU):} \pendiente{[Especificar hardware usado, 
-  ej. Google Colab / Kaggle con GPU NVIDIA Tesla T4 de 16 GB VRAM]}.
-  \item \textbf{Entorno de inferencia y perfilado (CPU):} \pendiente{[Especificar 
-  procesador y RAM de la computadora local donde se medirán los tiempos de los 3 brazos, 
-  ej. Intel Core i5 / Ryzen 5, 16 GB RAM]}.
+  \item \textbf{Entorno de entrenamiento (GPU):} NVIDIA GeForce RTX 5070 
+  Laptop GPU (8 GB VRAM, controlador CUDA 12.8 en PyTorch).
+  \item \textbf{Entorno de inferencia y perfilado (CPU):} Procesador 
+  AMD Ryzen AI 7 350 w/ Radeon 860M (16 hilos) bajo sistema operativo 
+  Linux, empleado para medir de forma homogénea los tiempos de inferencia 
+  en CPU de los tres brazos.
 \end{itemize}
 
 \section{Metodología}
 
 El diseño experimental se estructuró en tres brazos comparativos bajo un mismo protocolo 
 de validación, garantizando reproducibilidad mediante la fijación de una semilla aleatoria 
-global (\pendiente{[indicar semilla, ej. seed = 42]}).
+global (\texttt{seed = 42}).
 
 \subsection{Partición estricta de datos}
 Para prevenir la fuga de datos (\textit{data leakage}), la división de los datos se 
 realizó estrictamente a nivel de imagen completa antes de extraer cualquier parche. 
 De las 20 imágenes de entrenamiento de DRIVE, se destinaron 16 imágenes completas para 
-entrenamiento y 4 imágenes completas para validación interna. Las 20 imágenes oficiales 
-de prueba permanecieron bloqueadas hasta la fase final de evaluación.
+entrenamiento (\texttt{drive\_train\_16}: identificadores 22, 23, 25--27 y 30--40) y 
+4 imágenes completas para validación interna (\texttt{drive\_val\_4}: identificadores 
+21, 24, 28 y 29). Las 20 imágenes oficiales de prueba (\texttt{DRIVE/test}) y las 20 
+imágenes de STARE permanecieron bloqueadas por código hasta la fase ciega de evaluación 
+final. Todas las métricas se calcularon píxel a píxel dentro de la máscara FOV oficial.
 
 \subsection{Brazo A: Pipeline clásico de PDI}
-Este brazo no requiere entrenamiento y se diseñó para evaluar el límite de técnicas 
-matemáticas interpretables:
+Este brazo no requiere entrenamiento y se calibró mediante una búsqueda en grilla de 
+1\,024 configuraciones exclusivamente sobre \texttt{DRIVE/training}, con el fin de 
+evaluar el límite de técnicas matemáticas interpretables:
 \begin{enumerate}
-  \item \textbf{Extracción del canal verde:} Se seleccionó el canal verde del espacio 
-  RGB por ofrecer la mayor relación señal-ruido entre la red vascular y el tejido retiniano.
-  \item \textbf{Ecualización adaptativa (CLAHE):} Se aplicó CLAHE con \pendiente{[indicar 
-  clipLimit y tileGridSize finales elegidos]} para mejorar el contraste local de capilares 
-  finos sin saturar regiones homogéneas.
-  \item \textbf{Filtrado espacial y transformación \textit{Top-Hat}:} Se aplicó 
-  \pendiente{[indicar filtro espacial usado, ej. filtro mediano o gaussiano]} seguido de 
-  una operación morfológica \textit{Top-Hat} con elemento estructurante \pendiente{[forma y tamaño]} 
-  para suprimir variaciones lentas de iluminación y aislar estructuras alargadas.
+  \item \textbf{Extracción e inversión del canal verde:} Se seleccionó el canal verde 
+  del espacio RGB por ofrecer la mayor relación señal-ruido entre la red vascular y el 
+  tejido retiniano, invirtiendo sus intensidades ($255 - G$) para representar los vasos 
+  como crestas brillantes.
+  \item \textbf{Extensión del borde FOV (\textit{padding}):} Para suprimir el halo 
+  brillante que induce la transición abrupta al fondo negro fuera de la retina, se aplicó 
+  extensión iterativa de intensidades hacia el exterior (\texttt{pad\_fov=True}, 20 
+  iteraciones) antes del filtrado local.
+  \item \textbf{Ecualización adaptativa (CLAHE):} Se aplicó CLAHE con 
+  \texttt{clipLimit=6.0} y grilla \texttt{tileGridSize} de $16 \times 16$ 
+  en la variante Otsu, y \texttt{clipLimit=8.0} con grilla $16 \times 16$ 
+  en la variante Kapur, realzando el contraste local de capilares finos.
+  \item \textbf{Filtrado espacial y transformación \textit{Top-Hat}:} Se aplicó un 
+  filtro gaussiano $3 \times 3$ ($\sigma = 0{,}6$) seguido de una operación morfológica 
+  \textit{White Top-Hat} con elemento estructurante elíptico de tamaño $9 \times 9$ 
+  para Otsu y $19 \times 19$ para Kapur, suprimiendo variaciones lentas de iluminación.
   \item \textbf{Umbralización comparativa:} Se contrastaron los métodos de \textbf{Otsu} 
-  (minimización de varianza intraclase) y \textbf{Máxima Entropía} (maximización de entropía 
-  de Shannon) para generar la máscara binaria.
-  \item \textbf{Post-procesamiento morfológico:} Se aplicó \pendiente{[ej. apertura morfológica 
-  / eliminación de componentes conexos menores a N píxeles]} restringido a la máscara FOV para 
-  eliminar ruido aislado.
+  (minimización de varianza intraclase) y \textbf{Máxima Entropía de Kapur} (maximización 
+  de entropía de Shannon), ambos calculados estrictamente sobre el histograma de los 
+  píxeles pertenecientes al FOV.
+  \item \textbf{Post-procesamiento morfológico:} En la configuración Otsu se eliminaron 
+  componentes conexos menores a 40 píxeles (\texttt{min\_area=40}), mientras que en la 
+  configuración Kapur se aplicó una erosión de 2 píxeles sobre el borde del FOV 
+  (\texttt{fov\_erode\_px=2}) sin filtro de área mínima.
 \end{enumerate}
 
 \subsection{Brazos B y C: Mini-U-Net Base y Enfoque Híbrido}
 Dado el tamaño reducido de DRIVE, se adoptó una estrategia de entrenamiento basada en parches 
-(\textit{patches}) de \pendiente{[indicar tamaño, ej. 64x64 píxeles]} extraídos únicamente de 
-las 16 imágenes de entrenamiento, aplicando aumento de datos (\textit{data augmentation}) 
-mediante rotaciones y volteos horizontales/verticales.
+(\textit{patches}) de $64 \times 64$ píxeles extraídos únicamente de las 16 imágenes de 
+\texttt{drive\_train\_16} (400 parches por imagen, equivalentes a 6\,400 parches por 
+época; 50\% centrados en píxeles de vaso y 50\% aleatorios dentro del FOV). En línea se 
+aplicó aumento de datos geométrico (rotaciones continuas de $\pm 30^\circ$, rotaciones 
+exactas de $90^\circ/180^\circ/270^\circ$ y volteos horizontales/verticales) y fotométrico 
+(variación de contraste de $0{,}75\text{--}1{,}30\times$, desplazamiento de brillo 
+$\pm 0{,}08$ y corrección gamma en $[0{,}80;\,1{,}25]$), utilizando interpolación 
+\textit{nearest-neighbor} para preservar la binaridad de las máscaras.
 
-Se diseñó una arquitectura \textbf{Mini-U-Net} de \pendiente{[indicar niveles, ej. 3 niveles 
-de profundidad y filtros base de 16/32]} con un total de \pendiente{[indicar número 
-exacto de parámetros, menor a 2M]}, manteniendo conexiones de salto para preservar los 
-bordes de los capilares. Para contrarrestar el severo desbalance de clases (casi 90\% de 
-píxeles de fondo), se utilizó una función de pérdida combinada de Entropía Cruzada Binaria 
-y pérdida Dice ($\mathcal{L} = \mathcal{L}_{\text{BCE}} + \mathcal{L}_{\text{Dice}}$), 
-optimizada con Adam (\pendiente{[tasa de aprendizaje, batch size y épocas]}).
+Se diseñó una arquitectura \textbf{Mini-U-Net} de 3 niveles codificador-decodificador 
+más \textit{bottleneck} (canales $24 \rightarrow 48 \rightarrow 96 \rightarrow 192$), 
+con bloques dobles \texttt{Conv3$\times$3--BatchNorm--ReLU}, regularización 
+\texttt{Dropout2d} ($p = 0{,}1$) en el \textit{bottleneck} y conexiones de salto para 
+preservar los bordes de los capilares finos. El modelo totaliza \textbf{1\,084\,681} 
+parámetros entrenables en el Brazo B (3 canales de entrada) y \textbf{1\,084\,249} en el 
+Brazo C (1 canal de entrada). Para contrarrestar el severo desbalance de clases ($\sim$87\% 
+de píxeles de fondo en el FOV de DRIVE), se utilizó una función de pérdida combinada de 
+Entropía Cruzada Binaria y pérdida Dice ($\mathcal{L} = 0{,}5\,\mathcal{L}_{\text{BCE}} + 
+0{,}5\,\mathcal{L}_{\text{Dice}}$) restringida al FOV, optimizada con \texttt{AdamW} 
+(\texttt{lr=$10^{-3}$}, \texttt{weight\_decay=$10^{-4}$}), planificador 
+\texttt{CosineAnnealingLR}, tamaño de lote (\textit{batch size}) 32 y 40 épocas con 
+precisión mixta automática (AMP). La inferencia sobre imágenes completas se realizó 
+mediante ventana deslizante de $64 \times 64$ con paso (\textit{stride}) 32, promediando 
+probabilidades en regiones solapadas y binarizando con umbral 0,5.
 
 \begin{itemize}
-  \item \textbf{Brazo B (Mini-U-Net Base):} Entrenada directamente con parches normalizados 
-  de la imagen original sin realce clásico.
-  \item \textbf{Brazo C (Enfoque Híbrido):} Entrenada con exactamente la misma arquitectura, 
-  semilla e hiperparámetros que el Brazo B, pero alimentada con parches previamente procesados 
-  mediante canal verde y CLAHE calibrado.
+  \item \textbf{Brazo B (Mini-U-Net Base):} Entrenada directamente con parches RGB 
+  normalizados en $[0, 1]$ sin realce clásico (\texttt{mode=raw}).
+  \item \textbf{Brazo C (Enfoque Híbrido):} Entrenada bajo la misma arquitectura, 
+  semilla e hiperparámetros que el Brazo B, pero alimentada con entradas monocanal 
+  preprocesadas. Se evaluaron dos variantes: (i) \textbf{CLAHE}, canal verde invertido 
+  con extensión FOV (20 iteraciones) y CLAHE calibrado (\texttt{clipLimit=2.0}, 
+  grilla $8 \times 8$); y (ii) \textbf{Top-Hat}, correspondiente al mapa 
+  \texttt{06\_tophat} del \textit{pipeline} clásico (\texttt{clipLimit=6.0}, 
+  grilla $16 \times 16$, filtro gaussiano $3 \times 3$ con $\sigma=0{,}6$ y 
+  \textit{White Top-Hat} elíptico $9 \times 9$).
 \end{itemize}
 
 \subsection{Métricas de evaluación}
@@ -250,68 +299,112 @@ aceleración gráfica.
 
 \section{Resultados}
 
-\bloque{\textbf{Indicaciones para la Sección de Resultados:} Completar las Tablas 1 y 2 
-con las medias y desviaciones estándar obtenidas sobre la totalidad de las 20 imágenes 
-de prueba de DRIVE y las imágenes de STARE. Reemplazar los bloques de figuras por las 
-gráficas reales exportadas desde Python.}
+La Tabla~\ref{tab:resultados_drive} resume el desempeño cuantitativo (media $\pm$ desviación estándar dentro del FOV oficial) y la latencia promedio de inferencia en CPU obtenidos en la evaluación ciega sobre \texttt{DRIVE/test} ($n = 20$). Como referencia del límite de acuerdo humano, se incluye la comparación entre el segundo observador (\texttt{2nd\_manual}) y la anotación primaria (\texttt{1st\_manual}).
 
 \begin{table}[htbp]
   \centering
   \caption{Comparativa cuantitativa de los tres brazos experimentales en el conjunto 
-  de prueba DRIVE ($n = 20$ imágenes).}
+  de prueba \texttt{DRIVE/test} ($n = 20$ imágenes, media $\pm$ desviación estándar en FOV).}
   \label{tab:resultados_drive}
+  \small
+  \resizebox{\linewidth}{!}{%
   \begin{tabular}{lccccc}
     \toprule
     \textbf{Método} & \textbf{Dice} & \textbf{Jaccard} & \textbf{Sensibilidad} & \textbf{Especificidad} & \textbf{Tiempo CPU (s)} \\
     \midrule
-    Brazo A: PDI Clásico (Otsu) & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
-    Brazo A: PDI Clásico (Entropía) & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
-    Brazo B: Mini-U-Net Base & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
-    Brazo C: Mini-U-Net Híbrida & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
+    Brazo A: PDI Clásico (Otsu) & 0,7468 $\pm$ 0,0258 & 0,5966 $\pm$ 0,0341 & 0,6804 $\pm$ 0,0505 & 0,9800 $\pm$ 0,0059 & 0,013 \\
+    Brazo A: PDI Clásico (Kapur) & 0,6144 $\pm$ 0,1819 & 0,4640 $\pm$ 0,1585 & 0,5076 $\pm$ 0,1836 & \textbf{0,9884 $\pm$ 0,0075} & \textbf{0,012} \\
+    Brazo B: Mini-U-Net Base (RGB) & 0,8243 $\pm$ 0,0168 & 0,7015 $\pm$ 0,0244 & 0,8204 $\pm$ 0,0579 & 0,9760 $\pm$ 0,0070 & 0,572 \\
+    Brazo C: Mini-U-Net Híbrida (CLAHE) & \textbf{0,8252 $\pm$ 0,0139} & \textbf{0,7026 $\pm$ 0,0204} & 0,8338 $\pm$ 0,0494 & 0,9734 $\pm$ 0,0062 & 0,565 \\
+    Brazo C: Mini-U-Net Híbrida (Top-Hat) & 0,8191 $\pm$ 0,0130 & 0,6938 $\pm$ 0,0187 & \textbf{0,8350 $\pm$ 0,0467} & 0,9709 $\pm$ 0,0067 & 0,568 \\
+    \midrule
+    2.º Observador Humano (ref.) & 0,7881 $\pm$ 0,0200 & 0,6508 $\pm$ 0,0274 & 0,7760 $\pm$ 0,0579 & 0,9725 $\pm$ 0,0081 & -- \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table}
 
-\bloque{\textbf{Espacio reservado para Figura 1:} Insertar aquí las curvas de entrenamiento 
-y validación (función de pérdida y coeficiente Dice por época) comparando la velocidad 
-de convergencia del Brazo B frente al Brazo C.}
+La Figura~\ref{fig:curvas_entrenamiento} presenta la evolución de la pérdida combinada (\textit{BCE + Dice}) y del coeficiente Dice sobre \texttt{drive\_val\_4} a lo largo de las 40 épocas para los modelos convolucionales, tomando como línea base el desempeño de \texttt{best\_otsu} (0,7388 en validación). La Figura~\ref{fig:error_maps_drive} ilustra cualitativamente los mapas de error (verde: verdadero positivo; rojo: falso positivo; azul: vaso omitido) en tres retinas representativas de \texttt{DRIVE/test}: la de mejor resultado (\texttt{19\_test}), la mediana (\texttt{17\_test}) y la más desafiante (\texttt{13\_test}) según el Brazo A (Otsu).
 
-\bloque{\textbf{Espacio reservado para Figura 2:} Insertar aquí una cuadrícula 
-cualitativa comparando para 2 o 3 retinas representativas: (a) Imagen original, 
-(b) Ground Truth, (c) Mapa de error Brazo A, (d) Mapa de error Brazo B y (e) 
-Mapa de error Brazo C, usando código de colores (verde = acierto, rojo = 
-falso positivo, azul = vaso omitido).}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig1_training_curves.png}
+  \caption{Curvas de pérdida combinada ($\mathcal{L}_{\text{BCE}}+\mathcal{L}_{\text{Dice}}$) en entrenamiento y validación (izquierda) y evolución del coeficiente Dice sobre \texttt{drive\_val\_4} (derecha) para Brazo B (RGB), Brazo C (CLAHE) y Brazo C (Top-Hat), comparados con la referencia clásica Brazo A \texttt{best\_otsu} (línea punteada, 0,7388).}
+  \label{fig:curvas_entrenamiento}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig2_error_maps_drive_test.png}
+  \caption{Mapas de error representativos en \texttt{DRIVE/test} ordenados por desempeño de Brazo A (Otsu): mejor caso (\texttt{19\_test}), mediana (\texttt{17\_test}) y caso más difícil (\texttt{13\_test}). Código de color: verde = acierto (TP), rojo = falso positivo (FP), azul = vaso omitido (FN).}
+  \label{fig:error_maps_drive}
+\end{figure}
+
+La Tabla~\ref{tab:resultados_stare} reporta la evaluación externa \textit{zero-shot} sobre STARE ($n = 20$) sin ningún reentrenamiento, contrastando las predicciones frente a ambos anotadores humanos (\texttt{labels-ah} y \texttt{labels-vk}). Por su parte, la Figura~\ref{fig:error_maps_stare} muestra los mapas de error sobre tres retinas representativas de STARE evaluadas respecto a \texttt{labels-ah}: \texttt{im0255} (mejor caso), \texttt{im0005} (mediana, con patología peripapilar) e \texttt{im0324} (caso más difícil, con fuerte desplazamiento cromático e iluminación amarillenta).
 
 \begin{table}[htbp]
   \centering
   \caption{Evaluación de generalización externa (\textit{zero-shot}) sobre el conjunto 
-  de datos STARE sin reentrenamiento.}
+  de datos STARE ($n = 20$) sin reentrenamiento frente a las anotaciones 
+  \texttt{labels-ah} y \texttt{labels-vk} (media $\pm$ desviación estándar).}
   \label{tab:resultados_stare}
+  \small
+  \resizebox{\linewidth}{!}{%
   \begin{tabular}{lcccc}
     \toprule
     \textbf{Método} & \textbf{Dice} & \textbf{Jaccard} & \textbf{Sensibilidad} & \textbf{Especificidad} \\
     \midrule
-    Brazo A: PDI Clásico (Mejor umbral) & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
-    Brazo B: Mini-U-Net Base & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
-    Brazo C: Mini-U-Net Híbrida & \pendiente{0,XX $\pm$ 0,XX} & \pendiente{0,XX} & \pendiente{0,XX} & \pendiente{0,XX} \\
+    \multicolumn{5}{l}{\textit{Referencia: \texttt{labels-ah} (Adam Hoover)}} \\
+    \midrule
+    Brazo A: PDI Clásico (Otsu) & 0,6671 $\pm$ 0,0680 & 0,5043 $\pm$ 0,0748 & 0,7026 $\pm$ 0,0678 & 0,9579 $\pm$ 0,0174 \\
+    Brazo A: PDI Clásico (Kapur) & 0,6584 $\pm$ 0,0874 & 0,4965 $\pm$ 0,0900 & 0,6475 $\pm$ 0,1241 & \textbf{0,9678 $\pm$ 0,0119} \\
+    Brazo B: Mini-U-Net Base (RGB) & 0,7636 $\pm$ 0,0944 & 0,6257 $\pm$ 0,1078 & 0,8244 $\pm$ 0,1633 & 0,9668 $\pm$ 0,0140 \\
+    Brazo C: Mini-U-Net Híbrida (CLAHE) & \textbf{0,7939 $\pm$ 0,0369} & \textbf{0,6598 $\pm$ 0,0487} & 0,8854 $\pm$ 0,0951 & 0,9636 $\pm$ 0,0132 \\
+    Brazo C: Mini-U-Net Híbrida (Top-Hat) & 0,7830 $\pm$ 0,0248 & 0,6441 $\pm$ 0,0336 & \textbf{0,8930 $\pm$ 0,0664} & 0,9588 $\pm$ 0,0131 \\
+    \midrule
+    Inter-observador (\texttt{labels-vk} vs. \texttt{ah}, ref.) & 0,7401 $\pm$ 0,0371 & 0,5887 $\pm$ 0,0465 & 0,8951 $\pm$ 0,1057 & 0,9435 $\pm$ 0,0226 \\
+    \midrule
+    \multicolumn{5}{l}{\textit{Referencia: \texttt{labels-vk} (Valentina Kouznetsova)}} \\
+    \midrule
+    Brazo A: PDI Clásico (Otsu) & 0,6466 $\pm$ 0,0710 & 0,4817 $\pm$ 0,0746 & 0,5843 $\pm$ 0,0544 & 0,9702 $\pm$ 0,0230 \\
+    Brazo A: PDI Clásico (Kapur) & 0,6231 $\pm$ 0,0872 & 0,4582 $\pm$ 0,0895 & 0,5227 $\pm$ 0,0770 & 0,9786 $\pm$ 0,0110 \\
+    Brazo B: Mini-U-Net Base (RGB) & 0,7254 $\pm$ 0,1153 & 0,5803 $\pm$ 0,1238 & 0,6660 $\pm$ 0,1359 & 0,9796 $\pm$ 0,0111 \\
+    Brazo C: Mini-U-Net Híbrida (CLAHE) & \textbf{0,7813 $\pm$ 0,0726} & \textbf{0,6467 $\pm$ 0,0937} & 0,7377 $\pm$ 0,0893 & \textbf{0,9806 $\pm$ 0,0115} \\
+    Brazo C: Mini-U-Net Híbrida (Top-Hat) & 0,7793 $\pm$ 0,0612 & 0,6424 $\pm$ 0,0801 & \textbf{0,7501 $\pm$ 0,0703} & 0,9767 $\pm$ 0,0110 \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
 \end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig3_error_maps_stare.png}
+  \caption{Mapas de error representativos en evaluación externa \textit{zero-shot} sobre STARE (\texttt{labels-ah}): mejor caso (\texttt{im0255}), mediana (\texttt{im0005}, patología peripapilar) y caso más difícil (\texttt{im0324}, cambio severo de iluminación/contraste). Código de color: verde = TP, rojo = FP, azul = FN.}
+  \label{fig:error_maps_stare}
+\end{figure}
 
 \section{Discusión}
 
-\bloque{\textbf{Guía para redactar esta sección con sus datos reales:} Desarrollar los cuatro ejes siguientes apoyándose explícitamente en la Tabla 1, la Tabla 2 y las Figuras 1 y 2.}
+\subsection{Efecto real del preprocesamiento clásico (Ablación B vs. C)}
+En el dominio de entrenamiento (\texttt{DRIVE/test}, Tabla~\ref{tab:resultados_drive}), los modelos convolucionales superan ampliamente al \textit{pipeline} clásico: el Brazo C (CLAHE) mejora el Dice en +7,84 puntos porcentuales respecto a Brazo A (Otsu) y en +21,08 puntos respecto a Kapur, superando incluso en +3,71 puntos el acuerdo inter-observador humano (0,7881). Al aislar el impacto del preprocesamiento clásico en la misma arquitectura Mini-U-Net, el Brazo B (RGB) y el Brazo C (CLAHE) alcanzan medias Dice prácticamente equivalentes (0,8243 frente a 0,8252; +0,08 puntos), lo que sugiere que, dentro del mismo equipo fotográfico, la red cruda logra aprender filtros internos de contraste competitivos. Sin embargo, el preprocesamiento CLAHE aporta tres ventajas tangibles: (i) una \textbf{convergencia más rápida} (en la época 1 parte de 0,7967 en validación frente a 0,7774 del Brazo B, y alcanza su mejor \textit{checkpoint} en la época 31 frente a la 34, Figura~\ref{fig:curvas_entrenamiento}), (ii) \textbf{mayor sensibilidad en capilares} (0,8338 frente a 0,8204; +1,35 puntos), y (iii) \textbf{menor dispersión} entre imágenes (desviación estándar 0,0139 frente a 0,0168). En contraste, la variante \textbf{Brazo C (Top-Hat)}, aunque converge todavía antes (época 24) y obtiene la mayor sensibilidad (0,8350), sacrifica especificidad (0,9709) y desciende a 0,8191 en Dice ($-0{,}53$ puntos frente a RGB), indicando que una supresión morfológica demasiado agresiva antes de la CNN descarta claves cromáticas y contextuales útiles.
 
-\begin{itemize}
-  \item \textbf{Efecto real del preprocesamiento clásico (Ablación Brazo B vs. Brazo C):} Analizar si la incorporación de canal verde y CLAHE mejoró el Dice y la Sensibilidad en vasos finos o si, por el contrario, la Mini-U-Net cruda aprendió filtros equivalentes por sí sola. Comentar también si el Brazo C convergió en menos épocas (Figura 1).
-  \item \textbf{Comparación cualitativa de errores (Figura 2):} Discutir dónde falló principalmente el Brazo A (por ejemplo, falsos positivos en el borde del disco óptico o ruptura de capilares bajo iluminación desigual) frente a los fallos residuales de la Mini-U-Net (capilares periféricos de un píxel).
-  \item \textbf{Costo computacional frente a ganancia clínica:} Contrastar cuántos segundos adicionales de CPU exige la Mini-U-Net por cada punto porcentual ganado en Dice frente al PDI clásico, evaluando la viabilidad de uso en campañas de tamizaje rural sin GPU.
-  \item \textbf{Generalización \textit{cross-dataset} y limitaciones:} Explicar la caída esperada en las métricas sobre STARE (Tabla 2) debido al cambio de cámara y presencia de lesiones patológicas (hemorragias y exudados). Mencionar las limitaciones del estudio: tamaño reducido de DRIVE (20 imágenes de entrenamiento) y la variabilidad inter-observador inherente a las máscaras manuales.
-\end{itemize}
+\subsection{Comparación cualitativa de errores}
+Los mapas de error de \texttt{DRIVE/test} (Figura~\ref{fig:error_maps_drive}) evidencian patrones bien diferenciados. En el caso favorable (\texttt{19\_test}), Brazo A (Otsu) logra un Dice de 0,8289, pero exhibe discontinuidades y extremos azules en ramas secundarias; las tres Mini-U-Net superan 0,8436 (0,8562 con CLAHE), recuperando la conectividad fina. En el caso más difícil (\texttt{13\_test}), el umbral global de Otsu omite densos abanicos de capilares finos (Dice 0,7194; sensibilidad 0,6188), mientras que los Brazos B y C mantienen Dice por encima de 0,8226 (0,8239 con CLAHE; sensibilidad 0,8057). En STARE (Figura~\ref{fig:error_maps_stare}), las diferencias se acentúan ante la presencia de patologías y cambios de cámara: en \texttt{im0005}, la hemorragia peripapilar induce una nube extensa de falsos positivos rojos en Brazo A (Dice 0,6856), mientras que los modelos CNN la suprimen parcialmente (0,7945 en RGB y 0,7962 en CLAHE). El caso extremo lo constituye \texttt{im0324}, una fotografía fuertemente amarillenta y de bajo contraste donde el Brazo B (RGB) colapsa a Dice 0,4497 (sensibilidad 0,3293) por depender de la distribución cromática de DRIVE; en cambio, el preprocesamiento monocanal estabiliza la señal y eleva el Dice a 0,6725 con CLAHE y a 0,7247 con Top-Hat (+27,50 puntos sobre RGB), demostrando el papel regularizador de la invariancia de iluminación.
+
+\subsection{Costo computacional frente a ganancia clínica (\textit{Green Computing})}
+En inferencia sobre CPU sin aceleración gráfica (Tabla~\ref{tab:resultados_drive}), el \textit{pipeline} clásico procesa cada imagen en apenas 0,012--0,013 s (aproximadamente 80 imágenes por segundo), mientras que la Mini-U-Net requiere entre 0,565 y 0,572 s por imagen (aproximadamente 44$\times$ más lenta, debido a la extracción y reconstrucción de 306 parches solapados de $64 \times 64$). Dicho costo adicional equivale a aproximadamente \textbf{0,070 s de CPU por cada punto porcentual de Dice ganado} respecto a Brazo A (Otsu). Si bien en GPU la inferencia de la Mini-U-Net desciende a $\sim$50,5 ms (Brazos C), en escenarios de tamizaje masivo o dispositivos embebidos sin GPU el PDI clásico continúa siendo una alternativa viable de bajísimo consumo energético para prefiltrar el árbol vascular principal, reservando el enfoque híbrido CNN para los casos que requieren cuantificación precisa de microcapilares.
+
+\subsection{Generalización \textit{cross-dataset} y limitaciones}
+Al evaluar sin reentrenamiento sobre el conjunto STARE (Tabla~\ref{tab:resultados_stare}), 
+el rendimiento cae respecto a \texttt{DRIVE/test}, pero el patrón de superioridad cambia de forma decisiva en favor de los métodos híbridos. Bajo \texttt{labels-ah}, el Brazo C (CLAHE) alcanza un Dice de 0,7939 ($\pm$ 0,0369), superando en +3,04 puntos al Brazo B (RGB: 0,7636 $\pm$ 0,0944) y reduciendo la desviación estándar en más del 60\%; bajo \texttt{labels-vk} ---donde el anotador traza capilares aún más finos---, la ventaja asciende a +5,59 puntos (0,7813 frente a 0,7254). Incluso la variante Top-Hat supera al modelo RGB en ambos anotadores (0,7830 y 0,7793) con la menor desviación estándar de todo el estudio ($\pm$ 0,0248 en \texttt{labels-ah}). Es destacable que ambos Brazos C igualan o superan el Dice inter-observador de STARE (0,7401 entre \texttt{labels-vk} y \texttt{labels-ah}). Entre las principales limitaciones del estudio destacan: (i) el reducido tamaño de entrenamiento de DRIVE (solo 16 imágenes), (ii) la subjetividad inherente a las máscaras manuales (evidenciada por la brecha entre \texttt{labels-ah} y \texttt{labels-vk}), y (iii) la ausencia de adaptación de dominio o pérdidas topológicas explícitas para evitar fragmentaciones residuales en capilares periféricos extremos.
 
 \section{Conclusiones}
 
-\pendiente{[Redactar 2 a 3 párrafos cerrando cómo se cumplió el objetivo general, respaldado por las cifras exactas de las Tablas 1 y 2. Indicar claramente cuál de los tres brazos ofrece el mejor equilibrio según el escenario de uso (precisión diagnóstica vs. bajos recursos).]}
+El estudio cumplió el objetivo de evaluar comparativamente el desempeño de segmentación, el costo computacional y la generalización externa de un \textit{pipeline} clásico de PDI frente a una arquitectura Mini-U-Net ligera ($<$1,1M parámetros) bajo un protocolo estricto sin fuga de datos. En \texttt{DRIVE/test} ($n = 20$), la \textbf{Mini-U-Net híbrida (Brazo C, CLAHE)} obtuvo el mejor equilibrio general con un coeficiente Dice de \textbf{0,8252 $\pm$ 0,0139} y un índice Jaccard de \textbf{0,7026 $\pm$ 0,0204}, superando en +7,84 puntos porcentuales al mejor método clásico (Otsu: 0,7468 $\pm$ 0,0258), en +21,08 puntos a Kapur (0,6144 $\pm$ 0,1819) y en +3,71 puntos a la referencia del segundo observador humano (0,7881).
+
+La ablación demuestra que la utilidad real del preprocesamiento clásico no radica únicamente en mejorar la media dentro del mismo dominio ---donde Brazo B (RGB) y Brazo C (CLAHE) prácticamente empatan (0,8243 frente a 0,8252)---, sino en \textbf{acelerar la convergencia y blindar la generalización externa}. En STARE (\textit{zero-shot}, $n = 20$), el Brazo C (CLAHE) superó al modelo RGB crudo en +3,04 puntos en \texttt{labels-ah} (0,7939 frente a 0,7636) y en +5,59 puntos en \texttt{labels-vk} (0,7813 frente a 0,7254), evitando el colapso observado en imágenes con fuerte desplazamiento cromático como \texttt{im0324} (0,6725 con CLAHE y 0,7247 con Top-Hat frente a 0,4497 con RGB).
+
+Desde una perspectiva de ingeniería y \textit{Green Computing}, la selección del enfoque depende del escenario operativo: el \textbf{Brazo A (Otsu)} es la opción óptima cuando priman las restricciones extremas de cómputo y energía (0,013 s/imagen en CPU, $\sim$44$\times$ más rápido), mientras que el \textbf{Brazo C (CLAHE)} constituye la alternativa recomendada para entornos clínicos y de telemedicina, ya que entrega máxima sensibilidad en capilares finos y robustez frente a distintos equipos de captura con un costo moderado de 0,565 s/imagen en CPU (50,6 ms en GPU).
 
 \subsection{Perspectivas}
 Como trabajo futuro, se propone explorar funciones de pérdida sensibles a la conectividad 
