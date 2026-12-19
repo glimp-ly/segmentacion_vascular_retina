@@ -1,3 +1,7 @@
 code/dataset/*
+code/results/*
 build/*
 venv/*
+venv_cnn/*
+**/__pycache__/
+*.pyc
