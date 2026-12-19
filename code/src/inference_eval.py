@@ -25,11 +25,6 @@ def _compute_prob_bce_dice_loss(
     dice_weight: float = 0.5,
     smooth: float = 1.0,
 ) -> float:
-    """Calcula la pérdida BCE + Dice en imagen completa a partir del mapa de probabilidades.
-
-    Se evalúa estrictamente dentro del FOV para que sea consistente con BCEDiceLoss usada
-    durante el entrenamiento sobre parches.
-    """
     fov = fov_mask.astype(bool)
     p = np.clip(prob_map[fov].astype(np.float64), 1e-6, 1.0 - 1e-6)
     g = gt_mask[fov].astype(np.float64)
@@ -50,7 +45,6 @@ def predict_full_image(
     stride: int = 32,
     batch_size: int = 64,
 ) -> tuple[np.ndarray, float]:
-    """Ejecuta inferencia por ventana deslizante y reconstruye el mapa de probabilidad completo."""
     model.eval()
     img_chw = img_hwc.transpose(2, 0, 1).astype(np.float32)
 
@@ -63,7 +57,6 @@ def predict_full_image(
     )
     prob_chunks: list[np.ndarray] = []
 
-    # inference_mode desactiva el grafo de gradientes y reduce uso de memoria/tiempo.
     with torch.inference_mode():
         for start in range(0, len(patches), batch_size):
             batch_np = patches[start : start + batch_size]
@@ -79,7 +72,6 @@ def predict_full_image(
         padded_shape=padded_shape,
         orig_shape=fov.shape,
     )
-    # Fuerza a cero la probabilidad fuera del campo de visión (FOV).
     prob_map = np.where(fov.astype(bool), prob_map, 0.0).astype(np.float32)
 
     if device.type == "cuda":
@@ -100,7 +92,6 @@ def evaluate_model_on_split(
     batch_size: int = 64,
     save_dir: Path | None = None,
 ) -> tuple[list[dict[str, float | str]], dict]:
-    """Evalúa un modelo sobre un conjunto de imágenes completas y guarda mapas/métricas opcionales."""
     model.eval()
     rows: list[dict[str, float | str]] = []
 
@@ -180,15 +171,10 @@ def benchmark_cpu_inference(
     threshold: float = 0.5,
     batch_size: int = 64,
 ) -> dict[str, float]:
-    """Mide la latencia total por imagen en CPU (preprocesamiento + red + reconstrucción).
-
-    Permite comparar equitativamente el costo computacional de los Brazos B y C frente
-    al Brazo A clásico en una misma CPU (análisis Green Computing).
-    """
     cpu_device = torch.device("cpu")
     model_cpu = model.to(cpu_device).eval()
 
-    # Una pasada de calentamiento (warmup) excluida de la medición para evitar sesgo inicial.
+    # warmup excluido de la medicion
     warm_sample = samples[0]
     warm_bgr = load_image_bgr(warm_sample.image_path)
     warm_fov = (

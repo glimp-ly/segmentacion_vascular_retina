@@ -8,14 +8,12 @@ import time
 import cv2
 import matplotlib
 
-# Backend sin interfaz gráfica para exportar figuras en servidores y terminales.
 matplotlib.use("Agg")
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-# Asegura que los módulos de code/src/ se resuelvan desde cualquier directorio de trabajo.
 CODE_DIR = Path(__file__).resolve().parents[1]
 if str(CODE_DIR) not in sys.path:
     sys.path.insert(0, str(CODE_DIR))
@@ -87,7 +85,6 @@ def resolve_device(choice: str) -> torch.device:
 
 
 def _load_sample_fov(sample: RetinalSample, bgr: np.ndarray) -> np.ndarray:
-    """Usa el FOV oficial en DRIVE y el estimador morfológico en STARE."""
     return load_binary_mask(sample.fov_path) if sample.fov_path else estimate_stare_fov(bgr)
 
 
@@ -95,14 +92,13 @@ def load_neural_arm(
     ckpt_path: Path,
     device: torch.device,
 ) -> tuple[MiniUNet, dict, BrazoAConfig, int | None, int]:
-    """Reconstruye MiniUNet y su configuración PDI desde un checkpoint entrenado."""
     if not ckpt_path.exists():
         raise FileNotFoundError(f"Checkpoint no encontrado: {ckpt_path}")
 
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
     cfg = ckpt["config"]
 
-    # train.py no persiste base_filters ni dropout en config.json; usa los defaults del experimento.
+    # train.py no guarda base_filters ni dropout en config.json
     model = MiniUNet(
         in_channels=cfg["in_channels"],
         out_channels=1,
@@ -125,7 +121,6 @@ def evaluate_classic_arm_on_split(
     samples: list[RetinalSample],
     save_dir: Path,
 ) -> tuple[list[dict[str, float | int | str]], dict]:
-    """Evalúa un pipeline clásico (Brazo A) bajo la misma evaluación oficial dentro del FOV."""
     (save_dir / "pred_masks").mkdir(parents=True, exist_ok=True)
     (save_dir / "error_maps").mkdir(parents=True, exist_ok=True)
 
@@ -169,7 +164,6 @@ def benchmark_classic_cpu_inference(
     pdi_cfg: BrazoAConfig,
     samples: list[RetinalSample],
 ) -> dict[str, float]:
-    """Mide latencia CPU extremo a extremo del Brazo A (1 imagen de warmup excluida)."""
     warm_bgr = load_image_bgr(samples[0].image_path)
     warm_fov = _load_sample_fov(samples[0], warm_bgr)
     run_brazo_a(warm_bgr, warm_fov, pdi_cfg)
@@ -191,7 +185,6 @@ def compute_observer_reference(
     use_gt2: bool = True,
     secondary_samples: list[RetinalSample] | None = None,
 ) -> dict:
-    """Calcula métricas de referencia inter-observador dentro del mismo FOV."""
     rows: list[dict[str, float]] = []
     pairs = (
         zip(primary_samples, primary_samples)
@@ -217,7 +210,6 @@ def compute_observer_reference(
 def _select_representative_rows(
     ref_rows: list[dict[str, float | int | str]],
 ) -> list[tuple[str, str]]:
-    """Selecciona retinas representativas (mejor, mediana y más difícil) según Dice."""
     sorted_rows = sorted(ref_rows, key=lambda r: float(r["dice"]))
     return [
         ("Mejor", str(sorted_rows[-1]["sample_id"])),
@@ -233,7 +225,6 @@ def build_qualitative_grid(
     out_path: Path,
     title: str,
 ) -> None:
-    """Exporta cuadrícula 3x6 de mapas de error (TP verde, FP rojo, FN azul)."""
     sample_map = {s.sample_id: s for s in samples}
     ref_rows = [{"sample_id": sid, "dice": d} for sid, d in dice_by_arm["brazo_A_otsu"].items()]
     selected = _select_representative_rows(ref_rows)
@@ -246,20 +237,17 @@ def build_qualitative_grid(
         fov = _load_sample_fov(sample, bgr)
         gt = (load_binary_mask(sample.gt_path) & fov).astype(np.uint8) * 255
 
-        # Columna 0: Imagen original RGB.
         ax_rgb = axes[row_idx, 0]
         ax_rgb.imshow(rgb)
         ax_rgb.set_ylabel(f"{role}\n{sample_id}", fontsize=10, fontweight="bold")
         if row_idx == 0:
             ax_rgb.set_title("Original RGB", fontsize=11, fontweight="bold")
 
-        # Columna 1: Máscara de referencia manual dentro del FOV.
         ax_gt = axes[row_idx, 1]
         ax_gt.imshow(gt, cmap="gray", vmin=0, vmax=255)
         if row_idx == 0:
             ax_gt.set_title("Ground Truth", fontsize=11, fontweight="bold")
 
-        # Columnas 2-5: Mapas de error TP/FP/FN de los 4 modelos clave.
         for offset, (arm_name, col_label) in enumerate(FIGURE_ARMS):
             ax = axes[row_idx, 2 + offset]
             err_path = FINAL_EVAL_DIR / split / arm_name / "error_maps" / f"{sample_id}.png"
@@ -303,21 +291,19 @@ def _print_arm_metrics(arm_name: str, entry: dict) -> None:
     cpu = entry.get("cpu_benchmark_ms")
     cpu_str = f" | cpu={cpu['mean']:.1f}±{cpu['std']:.1f} ms" if cpu else ""
     print(
-        f"  {arm_name:16s} | Dice={m['dice']['mean']:.4f}±{m['dice']['std']:.4f} "
-        f"| IoU={m['jaccard']['mean']:.4f} | Sens={m['sensitivity']['mean']:.4f} "
-        f"| Spec={m['specificity']['mean']:.4f} | Acc={m['accuracy']['mean']:.4f}{cpu_str}"
+        f"  {arm_name:16s} | dice={m['dice']['mean']:.4f}±{m['dice']['std']:.4f} "
+        f"| iou={m['jaccard']['mean']:.4f} | sens={m['sensitivity']['mean']:.4f} "
+        f"| spec={m['specificity']['mean']:.4f} | acc={m['accuracy']['mean']:.4f}{cpu_str}"
     )
 
 
 def main() -> None:
     args = parse_args()
 
-    # Barrera de seguridad anti-fuga: impide abrir splits de prueba sin autorización explícita.
     if not args.unlock_blind_eval:
         print(
-            "ERROR: Evaluación ciega bloqueada. DRIVE/test y STARE están protegidos para evitar "
-            "fuga de datos. Ejecuta nuevamente con --unlock-blind-eval únicamente para la "
-            "evaluación final.",
+            "evaluacion ciega bloqueada. drive/test y stare estan protegidos para evitar "
+            "fuga de datos. usa --unlock-blind-eval solo para la evaluacion final.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -327,7 +313,7 @@ def main() -> None:
             raise FileNotFoundError(f"Artefacto requerido faltante para {arm_name}: {path}")
 
     device = resolve_device(args.device)
-    print(f"Dispositivo neuronal: {device} | CPU bench: {not args.skip_cpu_bench}")
+    print(f"dispositivo: {device} | cpu_bench: {not args.skip_cpu_bench}")
 
     splits_data = {split: get_samples(split, allow_blind_eval=True) for split in BLIND_SPLITS}
     FINAL_EVAL_DIR.mkdir(parents=True, exist_ok=True)
@@ -344,13 +330,11 @@ def main() -> None:
     }
     dice_maps: dict[str, dict[str, dict[str, float]]] = {split: {} for split in BLIND_SPLITS}
 
-    # Referencia humana oficial en DRIVE/test (2do observador vs 1er observador).
     human_ref = compute_observer_reference(splits_data["drive_test"], use_gt2=True)
     human_ref["label"] = "human_2nd_observer"
     human_ref["comparison"] = "test/2nd_manual vs test/1st_manual"
     summaries["drive_test"]["human_reference"] = human_ref
 
-    # Referencia inter-observador auxiliar en STARE (vk vs ah dentro del FOV estimado).
     stare_inter = compute_observer_reference(
         splits_data["stare_ah"],
         use_gt2=False,
@@ -360,7 +344,6 @@ def main() -> None:
     stare_inter["comparison"] = "labels-vk vs labels-ah"
     summaries["stare_ah"]["inter_observer_reference"] = stare_inter
 
-    # 1. Evaluación de brazos clásicos (Brazo A: Otsu y Kapur).
     for arm_name, cfg_path in CLASSIC_ARMS.items():
         pdi_cfg = BrazoAConfig.from_json(cfg_path)
         cpu_bench: dict[str, float] | None = None
@@ -386,7 +369,6 @@ def main() -> None:
                 )
             summaries[split]["arms"][arm_name] = entry
 
-    # 2. Evaluación de brazos neuronales (Brazo B RGB, Brazo C CLAHE, Brazo C Top-Hat).
     for arm_name, ckpt_path in NEURAL_ARMS.items():
         model, cfg, pdi_cfg, best_epoch, n_params = load_neural_arm(ckpt_path, device)
         patch_size = cfg.get("patch_size", 64)
@@ -425,7 +407,7 @@ def main() -> None:
             if split == "drive_test":
                 drive_test_summary = arm_summary
 
-        # El benchmark mueve el modelo a CPU, por eso se ejecuta tras evaluar todos los splits.
+        # se corre despues porque benchmark mueve el modelo a cpu
         if not args.skip_cpu_bench and drive_test_summary is not None:
             cpu_bench = benchmark_cpu_inference(
                 model=model,
@@ -443,22 +425,20 @@ def main() -> None:
             )
             summaries["drive_test"]["arms"][arm_name]["cpu_benchmark_ms"] = cpu_bench
 
-    # 3. Exporta resúmenes consolidados e imprime tabla final.
     for split in BLIND_SPLITS:
         out_json = FINAL_EVAL_DIR / f"summary_{split}.json"
         out_json.write_text(json.dumps(summaries[split], indent=2), encoding="utf-8")
-        print(f"\n[{split}] n={summaries[split]['n_images']} -> {out_json}")
+        print(f"\n---- {split} (n={summaries[split]['n_images']}) -> {out_json} ----")
         if split == "drive_test":
             hm = summaries[split]["human_reference"]["metrics"]
             print(
-                f"  {'human_2nd_obs':16s} | Dice={hm['dice']['mean']:.4f}±{hm['dice']['std']:.4f} "
-                f"| IoU={hm['jaccard']['mean']:.4f} | Sens={hm['sensitivity']['mean']:.4f} "
-                f"| Spec={hm['specificity']['mean']:.4f} | Acc={hm['accuracy']['mean']:.4f}"
+                f"  {'human_2nd_obs':16s} | dice={hm['dice']['mean']:.4f}±{hm['dice']['std']:.4f} "
+                f"| iou={hm['jaccard']['mean']:.4f} | sens={hm['sensitivity']['mean']:.4f} "
+                f"| spec={hm['specificity']['mean']:.4f} | acc={hm['accuracy']['mean']:.4f}"
             )
         for arm_name, entry in summaries[split]["arms"].items():
             _print_arm_metrics(arm_name, entry)
 
-    # 4. Figuras cualitativas comparativas (mejor, mediana y más difícil según Brazo A Otsu).
     fig2_path = FIGURES_DIR / "fig2_error_maps_drive_test.png"
     build_qualitative_grid(
         split="drive_test",
@@ -467,7 +447,7 @@ def main() -> None:
         out_path=fig2_path,
         title="DRIVE/test — Mapas de error representativos (ordenados por Dice de Brazo A Otsu)",
     )
-    print(f"\n[OK] Figura guardada en {fig2_path}")
+    print(f"\nfigura guardada en {fig2_path}")
 
     fig3_path = FIGURES_DIR / "fig3_error_maps_stare.png"
     build_qualitative_grid(
@@ -477,7 +457,7 @@ def main() -> None:
         out_path=fig3_path,
         title="STARE (labels-ah, zero-shot) — Mapas de error representativos (por Dice de Brazo A Otsu)",
     )
-    print(f"[OK] Figura guardada en {fig3_path}")
+    print(f"figura guardada en {fig3_path}")
 
 
 if __name__ == "__main__":

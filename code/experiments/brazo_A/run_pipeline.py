@@ -153,7 +153,7 @@ def main() -> None:
     }
     (out_dir / "metrics_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    print(f"[OK] Resultados guardados en {out_dir}")
+    print(f"resultados guardados en {out_dir}")
     for key, stats in summary["metrics"].items():
         if key == "cpu_time_ms":
             print(f"  {key:12s}: {stats['mean']:.2f} +/- {stats['std']:.2f} ms")

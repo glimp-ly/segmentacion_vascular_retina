@@ -8,14 +8,12 @@ import time
 
 import matplotlib
 
-# Backend sin interfaz gráfica para exportar figuras PNG en servidores/terminales.
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-# Asegura que los módulos de code/src/ se resuelvan sin importar desde dónde se ejecute.
 CODE_DIR = Path(__file__).resolve().parents[1]
 if str(CODE_DIR) not in sys.path:
     sys.path.insert(0, str(CODE_DIR))
@@ -43,7 +41,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--patches-per-image", type=int, default=400)
     parser.add_argument("--base-filters", type=int, default=24)
     parser.add_argument("--dropout", type=float, default=0.1)
-    # Parámetros CLAHE calibrados por defecto para Brazo C (evitan amplificar ruido coroideo).
     parser.add_argument("--clahe-clip", type=float, default=2.0)
     parser.add_argument("--clahe-tile", type=int, default=8)
     parser.add_argument("--seed", type=int, default=GLOBAL_SEED)
@@ -53,7 +50,6 @@ def parse_args() -> argparse.Namespace:
 
 
 def _worker_init_fn(worker_id: int) -> None:
-    """Asigna una semilla determinista distinta a cada worker del DataLoader."""
     worker_seed = torch.initial_seed() % (2**32)
     np.random.seed(worker_seed + worker_id)
     random.seed(worker_seed + worker_id)
@@ -72,7 +68,6 @@ def _resolve_device(choice: str) -> torch.device:
 
 
 def _plot_training_curves(history: list[dict[str, float]], out_path: Path, title: str) -> None:
-    """Exporta las curvas de pérdida y Dice de validación por época."""
     epochs = [h["epoch"] for h in history]
     tr_loss = [h["train_loss"] for h in history]
     va_loss = [h["val_loss"] for h in history]
@@ -118,7 +113,6 @@ def main() -> None:
     out_dir = RESULTS_DIR / run_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Configuración PDI usada únicamente por los modos preprocesados (Brazo C).
     pdi_cfg = BrazoAConfig(
         pad_fov=True,
         pad_iterations=20,
@@ -126,7 +120,6 @@ def main() -> None:
         tile_grid_size=(args.clahe_tile, args.clahe_tile),
     )
 
-    # Regla anti-fuga de datos: entrenamiento SOLO con 16 imágenes y validación con 4 completas.
     aug_cfg = AugmentationConfig(enable=True)
     train_ds = RetinalPatchDataset(
         split="drive_train_16",
@@ -152,7 +145,6 @@ def main() -> None:
         persistent_workers=(args.num_workers > 0),
     )
 
-    # Misma arquitectura Mini-U-Net para ambos brazos; solo cambia el número de canales de entrada.
     in_channels = 3 if args.mode == "raw" else 1
     model = MiniUNet(
         in_channels=in_channels,
@@ -192,8 +184,8 @@ def main() -> None:
     (out_dir / "config.json").write_text(json.dumps(config_payload, indent=2), encoding="utf-8")
 
     print(
-        f"Iniciando {run_name} | mode={args.mode} | params={n_params:,} | "
-        f"device={device} | AMP={use_amp} | epochs={args.epochs} | patches/ep={len(train_ds)}"
+        f"iniciando {run_name} | mode={args.mode} | params={n_params:,} | "
+        f"device={device} | amp={use_amp} | epochs={args.epochs} | patches/ep={len(train_ds)}"
     )
 
     history: list[dict[str, float]] = []
@@ -212,7 +204,6 @@ def main() -> None:
             fov_t = fov_t.to(device=device, non_blocking=True)
 
             optimizer.zero_grad(set_to_none=True)
-            # Precisión mixta (AMP) en GPU para acelerar entrenamiento manteniendo estabilidad.
             with torch.amp.autocast(device_type=device.type, enabled=use_amp):
                 logits = model(img_t)
                 loss = criterion(logits, gt_t, fov_t)
@@ -227,7 +218,6 @@ def main() -> None:
         scheduler.step()
         train_loss = running_loss / max(n_batches, 1)
 
-        # Validación sobre las 4 imágenes completas de DRIVE/training (sin aumentos).
         _, val_summary = evaluate_model_on_split(
             model=model,
             samples=val_samples,
@@ -275,14 +265,13 @@ def main() -> None:
             improved = " *"
 
         print(
-            f"Ép {epoch:02d}/{args.epochs} | lr={current_lr:.2e} | "
+            f"ep {epoch:02d}/{args.epochs} | lr={current_lr:.2e} | "
             f"tr_loss={train_loss:.4f} | va_loss={rec['val_loss']:.4f} | "
             f"va_dice={val_dice:.4f} | va_sens={rec['val_sensitivity']:.4f} | "
             f"va_spec={rec['val_specificity']:.4f} | {epoch_time:.1f}s{improved}",
             flush=True,
         )
 
-    # Guarda también los pesos de la última época para trazabilidad.
     torch.save(
         {
             "model_state_dict": model.state_dict(),
@@ -300,7 +289,6 @@ def main() -> None:
 
     _plot_training_curves(history, out_dir / "training_curves.png", title=run_name)
 
-    # Evaluación final en validación cargando el mejor checkpoint (best_model.pth).
     best_ckpt = torch.load(out_dir / "best_model.pth", map_location=device, weights_only=True)
     model.load_state_dict(best_ckpt["model_state_dict"])
 
@@ -318,7 +306,7 @@ def main() -> None:
         save_dir=val_eval_dir,
     )
 
-    print("\nMidiendo tiempo promedio de inferencia en CPU (comparativa justa con Brazo A)...")
+    print("\nmidiendo tiempo promedio en cpu...")
     cpu_bench = benchmark_cpu_inference(
         model=model,
         samples=val_samples,
@@ -335,7 +323,7 @@ def main() -> None:
         json.dumps(best_summary, indent=2), encoding="utf-8"
     )
 
-    print(f"\n[OK] {run_name} finalizado | mejor época={best_epoch} | resultados en {out_dir}")
+    print(f"\n{run_name} terminado | mejor epoca={best_epoch} | resultados en {out_dir}")
     for key in ("dice", "jaccard", "sensitivity", "specificity", "accuracy"):
         st = best_summary["metrics"][key]
         print(f"  {key:12s}: {st['mean']:.4f} +/- {st['std']:.4f}")

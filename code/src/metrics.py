@@ -63,7 +63,7 @@ def make_error_map(
     gt = _to_bool(gt_mask) & fov
 
     canvas = np.zeros((*fov.shape, 3), dtype=np.uint8)
-    canvas[pred & gt] = (0, 220, 0)        # TP: verde
-    canvas[pred & (~gt)] = (0, 0, 230)     # FP: rojo
-    canvas[(~pred) & gt] = (230, 80, 0)    # FN: azul
+    canvas[pred & gt] = (0, 220, 0)        # tp: verde
+    canvas[pred & (~gt)] = (0, 0, 230)     # fp: rojo
+    canvas[(~pred) & gt] = (230, 80, 0)    # fn: azul
     return canvas

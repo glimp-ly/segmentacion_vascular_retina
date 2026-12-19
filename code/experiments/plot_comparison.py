@@ -14,10 +14,9 @@ if str(CODE_DIR) not in sys.path:
 
 from src.config import RESULTS_DIR
 
-# Referencia de Brazo A (best_otsu) sobre las mismas 4 imágenes de validación (drive_val_4).
+# referencia brazo a (best_otsu) en drive_val_4
 BRAZO_A_VAL4_DICE = 0.7388
 
-# Configuración visual de los tres experimentos neuronales (color y etiqueta de leyenda).
 RUNS = [
     ("brazo_B_raw", "Brazo B (RGB)", "tab:blue"),
     ("brazo_C_clahe", "Brazo C (CLAHE)", "tab:orange"),
@@ -26,7 +25,6 @@ RUNS = [
 
 
 def _load_history(run_name: str) -> list[dict[str, float]]:
-    # Lee el historial por época generado por train.py y convierte los valores a flotantes.
     path = RESULTS_DIR / run_name / "history.csv"
     with path.open("r", encoding="utf-8") as f:
         return [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f)]
@@ -35,7 +33,6 @@ def _load_history(run_name: str) -> list[dict[str, float]]:
 def main() -> None:
     histories = [(label, color, _load_history(run_name)) for run_name, label, color in RUNS]
 
-    # Directorios de salida: carpeta de comparación interna y carpeta de figuras del informe.
     comp_dir = RESULTS_DIR / "comparison_B_vs_C"
     comp_dir.mkdir(parents=True, exist_ok=True)
     figures_dir = ROOT_DIR / "figures"
@@ -43,7 +40,6 @@ def main() -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.8))
 
-    # Panel 1: curvas de pérdida (BCE + Dice); trazo discontinuo para train y sólido para validación.
     for label, color, hist in histories:
         epochs = [r["epoch"] for r in hist]
         axes[0].plot(
@@ -68,7 +64,6 @@ def main() -> None:
     axes[0].grid(True, alpha=0.3)
     axes[0].legend(fontsize=8, ncol=1, loc="upper right")
 
-    # Panel 2: evolución del Coeficiente Dice en validación frente al umbral clásico (Brazo A).
     for label, color, hist in histories:
         epochs = [r["epoch"] for r in hist]
         axes[1].plot(
@@ -99,7 +94,7 @@ def main() -> None:
     ]
     for out_path in out_paths:
         fig.savefig(out_path, dpi=180, bbox_inches="tight")
-        print(f"[OK] Gráfica comparativa guardada en {out_path}")
+        print(f"grafica guardada en {out_path}")
     plt.close(fig)
 
 

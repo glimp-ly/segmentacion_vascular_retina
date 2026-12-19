@@ -61,7 +61,7 @@ def evaluate_legacy_baseline(
 
 def main() -> None:
     t_start = time.perf_counter()
-    # Regla metodológica: SOLO DRIVE/training se usa para selección de parámetros.
+    # solo drive/training para elegir parametros
     samples = get_samples("drive_training", allow_blind_eval=False)
     loaded = [
         (
@@ -76,14 +76,14 @@ def main() -> None:
     out_dir = RESULTS_DIR / "brazo_A" / "tuning"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Cargadas {len(loaded)} imágenes de DRIVE/training (seed={GLOBAL_SEED}).")
-    print("Evaluando baseline legado (sin padding FOV, clip=6.0, tile=16x16, sin post-proc)...")
+    print(f"cargadas {len(loaded)} imagenes de drive/training (seed={GLOBAL_SEED})")
+    print("evaluando baseline legado...")
     baseline = evaluate_legacy_baseline(loaded)
     for name, data in baseline.items():
         d_all = data["all_20"]["dice"]["mean"]
         d_tr = data["train_16"]["dice"]["mean"]
         d_val = data["val_4"]["dice"]["mean"]
-        print(f"  {name:14s} -> all_20 Dice={d_all:.4f} | train_16={d_tr:.4f} | val_4={d_val:.4f}")
+        print(f"  {name:14s} -> all_20 dice={d_all:.4f} | train_16={d_tr:.4f} | val_4={d_val:.4f}")
 
     clip_limits = (2.0, 4.0, 6.0, 8.0)
     tile_grids = ((8, 8), (16, 16))
@@ -97,7 +97,7 @@ def main() -> None:
     best_by_method: dict[str, tuple[float, dict, BrazoAConfig]] = {}
 
     pre_combos = list(itertools.product(clip_limits, tile_grids, gaussian_sigmas, tophat_ksizes))
-    print(f"\nExplorando {len(pre_combos)} combinaciones pre-umbral x {len(thresholds)*len(min_areas)*len(fov_erodes)} post-umbral...")
+    print(f"\nexplorando {len(pre_combos)} pre-umbral x {len(thresholds)*len(min_areas)*len(fov_erodes)} post-umbral...")
 
     for clip_limit, tile_grid, sigma, th_ksize in pre_combos:
         pre_cfg = BrazoAConfig(
@@ -198,7 +198,7 @@ def main() -> None:
         "best": {},
     }
 
-    print("\nMejores configuraciones encontradas (ranking por all_20 Dice en DRIVE/training):")
+    print("\nmejores configuraciones (drive/training):")
     for method in ("otsu", "kapur"):
         _, metrics_bundle, best_cfg = best_by_method[method]
         best_cfg.save_json(out_dir / f"best_{method}_config.json")
@@ -210,7 +210,7 @@ def main() -> None:
         n_dice = metrics_bundle["all_20"]["dice"]["mean"]
         delta = (n_dice - b_dice) * 100.0
         print(
-            f"  best_{method:5s}: all_20 Dice={n_dice:.4f} (Δ={delta:+.2f} pts vs legado) "
+            f"  best_{method:5s}: all_20 dice={n_dice:.4f} (diff={delta:+.2f} pts) "
             f"| train_16={metrics_bundle['train_16']['dice']['mean']:.4f} "
             f"| val_4={metrics_bundle['val_4']['dice']['mean']:.4f}"
         )
@@ -219,7 +219,7 @@ def main() -> None:
     (out_dir / "baseline_comparison.json").write_text(
         json.dumps(comparison, indent=2), encoding="utf-8"
     )
-    print(f"\n[OK] Tuning finalizado en {time.perf_counter() - t_start:.1f}s -> {out_dir}")
+    print(f"\ntuning terminado en {time.perf_counter() - t_start:.1f}s -> {out_dir}")
 
 
 if __name__ == "__main__":

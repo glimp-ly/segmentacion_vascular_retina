@@ -66,10 +66,10 @@ def _is_stare_complete(stare_dir: Path) -> bool:
 def download_drive(drive_dir: Path = DRIVE_PATH) -> Path:
     drive_dir = Path(drive_dir)
     if _is_drive_complete(drive_dir):
-        print(f"[OK] DRIVE completo ya existe en {drive_dir}")
+        print(f"drive completo ya existe en {drive_dir}")
         return drive_dir
 
-    print("Descargando dataset DRIVE completo (incluye test/1st_manual y test/2nd_manual)...")
+    print("descargando dataset drive completo...")
     prefix = "Retina-Unet-master/DRIVE/"
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -103,17 +103,17 @@ def download_drive(drive_dir: Path = DRIVE_PATH) -> Path:
         drive_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(extract_root), str(drive_dir))
 
-    print(f"[OK] DRIVE completo guardado en {drive_dir}")
+    print(f"drive completo guardado en {drive_dir}")
     return drive_dir
 
 
 def download_stare(stare_dir: Path = STARE_PATH) -> Path:
     stare_dir = Path(stare_dir)
     if _is_stare_complete(stare_dir):
-        print(f"[OK] STARE completo ya existe en {stare_dir}")
+        print(f"stare completo ya existe en {stare_dir}")
         return stare_dir
 
-    print("Descargando dataset STARE oficial (20 imágenes + labels-ah + labels-vk)...")
+    print("descargando dataset stare oficial...")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
@@ -121,7 +121,7 @@ def download_stare(stare_dir: Path = STARE_PATH) -> Path:
 
         for subdir, url in STARE_ARCHIVES.items():
             archive_path = tmp_path / f"{subdir}.tar"
-            print(f"  - Descargando {subdir} desde {url}")
+            print(f"  - descargando {subdir} desde {url}")
             download_file(url, archive_path)
 
             out_sub = extract_root / subdir
@@ -155,11 +155,11 @@ def download_stare(stare_dir: Path = STARE_PATH) -> Path:
         stare_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(extract_root), str(stare_dir))
 
-    print(f"[OK] STARE completo guardado en {stare_dir}")
+    print(f"stare completo guardado en {stare_dir}")
     return stare_dir
 
 
 if __name__ == "__main__":
     download_drive(DRIVE_PATH)
     download_stare(STARE_PATH)
-    print(f"Todo listo, los datasets completos se encuentran en {CODE_PATH / 'dataset'}")
+    print(f"listo, datasets en {CODE_PATH / 'dataset'}")
