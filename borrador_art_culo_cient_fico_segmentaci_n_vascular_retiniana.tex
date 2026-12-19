@@ -114,14 +114,18 @@ patologías.
 Por otro lado, la introducción de arquitecturas convolucionales codificador-decodificador 
 con conexiones de salto, encabezadas por U-Net [4], ha elevado significativamente las 
 métricas de segmentación sobre referentes públicos como DRIVE [5] y STARE [6]. Sin embargo, 
-las revisiones recientes señalan brechas abiertas: la fragmentación de vasos finos, el 
-elevado costo computacional de redes profundas que impide su despliegue en entornos sin 
-GPU y la escasa validación externa entre distintos conjuntos de datos.
+las revisiones sistemáticas recientes sobre aprendizaje profundo en segmentación vascular 
+retiniana [7, 8] destacan brechas abiertas: la fragmentación de vasos finos, el elevado costo 
+computacional de las redes profundas que dificulta su despliegue en entornos sin GPU y la 
+necesidad de fortalecer la validación externa entre distintos conjuntos de datos.
 
-\bloque{\textbf{Referencias a revisar y agregar aquí:} Incorporar 2 a 3 artículos recientes 
-(2023--2025) sobre U-Net ligeras para segmentación retiniana y revisiones sistemáticas de 
-\textit{Green Computing} en imágenes de fondo de ojo. Verificar que cada cita agregada 
-aquí corresponda exactamente con su número en la Sección 7.}
+En respuesta a estas limitaciones, la literatura reciente ha impulsado variantes ligeras de 
+U-Net orientadas a escenarios con recursos limitados y despliegue en el borde. Por ejemplo, 
+Ahmed y Liatsis [9] propusieron LHU-VT, una U-Net hipercompleja ligera combinada con una 
+pérdida Dice ponderada por grosor vascular para reducir parámetros y operaciones en punto 
+flotante (FLOPs) sobre DRIVE y STARE. De forma similar, Hernández-Gutiérrez et al. [10] 
+diseñaron una U-Net ligera con atención inversa orientada a preservar capilares periféricos 
+delgados con menos de dos millones de parámetros.
 
 \subsection{Justificación}
 Disponer de una máscara vascular binaria precisa trasciende la mera visualización 
@@ -134,7 +138,8 @@ al detectar hemorragias o exudados.
 Sin embargo, gran parte de la literatura actual aplica preprocesamiento clásico 
 (canal verde y CLAHE) antes de entrenar una CNN por convención, sin cuantificar 
 mediante un estudio de ablación si dicho paso mejora efectivamente la segmentación 
-o si amplifica el ruido de fondo. Asimismo, reportar únicamente exactitud 
+o si amplifica el ruido de fondo; de hecho, evaluaciones empíricas recientes evidencian 
+que el impacto de técnicas como CLAHE depende sensiblemente del conjunto de datos [11]. Asimismo, reportar únicamente exactitud 
 (\textit{Accuracy}) resulta engañoso debido a que entre el 85\% y el 90\% de los 
 píxeles de una retina corresponden al fondo; un modelo que solo detecte las arterias 
 gruesas centrales tiene escasa utilidad clínica si omite los capilares periféricos. 
@@ -415,8 +420,6 @@ alta carga patológica.
 
 \section{Referencias bibliográficas}
 
-\bloque{\textbf{Formato exigido por la guía:} \texttt{[1] Apellido, N., et al. Nombre del artículo. Nombre de la revista. Vol, No, pág. Año.} Completar los datos faltantes y añadir las referencias recientes revisadas en el Estado del Arte.}
-
 \begin{enumerate}[label={[\arabic*]}]
   \item Zuiderveld, K. Contrast Limited Adaptive Histogram Equalization. Graphics Gems IV. Academic Press, pp. 474--485. 1994.
   \item Otsu, N. A threshold selection method from gray-level histograms. IEEE Transactions on Systems, Man, and Cybernetics. Vol. 9, No. 1, pp. 62--66. 1979.
@@ -424,8 +427,11 @@ alta carga patológica.
   \item Ronneberger, O., Fischer, P., Brox, T. U-Net: Convolutional Networks for Biomedical Image Segmentation. Medical Image Computing and Computer-Assisted Intervention (MICCAI). Vol. 9351, pp. 234--241. 2015.
   \item Staal, J., et al. Ridge-based vessel segmentation in color images of the retina. IEEE Transactions on Medical Imaging. Vol. 23, No. 4, pp. 501--509. 2004.
   \item Hoover, A., Kouznetsova, V., Goldbaum, M. Locating blood vessels in retinal images by piecewise threshold probing of a matched filter response. IEEE Transactions on Medical Imaging. Vol. 19, No. 3, pp. 203--210. 2000.
-  \item \pendiente{[Agregar referencia reciente 2023--2025 sobre revisión sistemática de segmentación vascular retiniana en formato de la guía.]}
-  \item \pendiente{[Agregar referencia reciente 2023--2025 sobre U-Net ligeras / Green Computing en imágenes de fondo de ojo en formato de la guía.]}
+  \item Liu, Z., Sunar, M. S., Tan, T. S., Hitam, W. H. W. Deep learning for retinal vessel segmentation: a systematic review of techniques and applications. Medical \& Biological Engineering \& Computing. Vol. 63, No. 8, pp. 2191--2208. 2025. DOI: 10.1007/s11517-025-03324-y.
+  \item Verma, P. K., Kaur, J. Systematic Review of Retinal Blood Vessels Segmentation Based on AI-driven Technique. Journal of Imaging Informatics in Medicine. Vol. 37, No. 4, pp. 1783--1799. 2024. DOI: 10.1007/s10278-024-01010-3.
+  \item Ahmed, W., Liatsis, P. LHU-VT: A Lightweight Hypercomplex U-Net with Vessel Thickness-Guided Dice Loss for retinal vessel segmentation. Computers in Biology and Medicine. Vol. 185, Art. 109470. 2025. DOI: 10.1016/j.compbiomed.2024.109470.
+  \item Hernández-Gutiérrez, F. D., Aviña-Bravo, E. G., Ibarra-Manzano, M. A., Ruiz-Pinales, J., Ovalle-Magallanes, E., Aviña-Cervantes, J. G. Retinal Vessel Segmentation Based on a Lightweight U-Net and Reverse Attention. Mathematics. Vol. 13, No. 13, Art. 2203. 2025. DOI: 10.3390/math13132203.
+  \item Bashir, S., Rohail, K., Sadak, F., Hadi, M. U., Muneer, A., Ragab, M. G. Exploring the Impact of Preprocessing Techniques on Retinal Blood Vessel Segmentation Using a Study Group Learning Scheme. 2023 IEEE Signal Processing in Medicine and Biology Symposium (SPMB). 2023. DOI: 10.1109/SPMB59478.2023.10372702.
 \end{enumerate}
 
 \end{document}
